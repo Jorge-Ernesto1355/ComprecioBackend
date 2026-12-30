@@ -1,19 +1,23 @@
 import type { ErrorRequestHandler } from 'express';
 import { AppError } from './app-error.js';
 
-export const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
-  const publicError = toPublicError(error);
+/** `failed` cuenta los errores del servidor, para avisar si se juntan. */
+export const errorHandler =
+  (failed: () => void = () => {}): ErrorRequestHandler =>
+  (error, _request, response, _next) => {
+    const publicError = toPublicError(error);
+    if (publicError.statusCode >= 500) failed();
 
-  if (publicError.statusCode === 500 && error instanceof Error) {
-    // Sin el mensaje: puede traer datos del ticket. Solo el tipo y dónde ocurrió.
-    const where = error.stack?.split('\n').filter((line) => line.startsWith('    at ')) ?? [];
-    console.error(
-      [`${error.name} ${(error as { code?: string }).code ?? ''}`, ...where].join('\n'),
-    );
-  }
+    if (publicError.statusCode === 500 && error instanceof Error) {
+      // Sin el mensaje: puede traer datos del ticket. Solo el tipo y dónde ocurrió.
+      const where = error.stack?.split('\n').filter((line) => line.startsWith('    at ')) ?? [];
+      console.error(
+        [`${error.name} ${(error as { code?: string }).code ?? ''}`, ...where].join('\n'),
+      );
+    }
 
-  response.status(publicError.statusCode).json({ error: publicError });
-};
+    response.status(publicError.statusCode).json({ error: publicError });
+  };
 
 function toPublicError(error: unknown): { statusCode: number; code: string; message: string } {
   if (error instanceof AppError) {

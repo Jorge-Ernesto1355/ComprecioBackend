@@ -1,5 +1,20 @@
 import { localDatabaseUrl, parseEnv } from './env.js';
 
+describe('datos de prueba en producción', () => {
+  const start = (DATABASE_URL: string) => () =>
+    parseEnv({
+      COMPRECIO_ENV: 'production',
+      DATABASE_URL,
+      FRONTEND_URL: 'https://comprecio.example',
+    });
+
+  it('no arranca con una base local, de pruebas o de las rondas', () => {
+    expect(start('postgresql://u@localhost:5440/comprecio')).toThrow('pruebas');
+    expect(start('postgresql://u@db.example/comprecio_rondas_test')).toThrow('pruebas');
+    expect(start('postgresql://u@db.example/comprecio')).not.toThrow();
+  });
+});
+
 describe('variables de entorno', () => {
   it('en local no necesita nada', () => {
     expect(parseEnv({})).toEqual({

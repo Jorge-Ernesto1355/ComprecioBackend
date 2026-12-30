@@ -11,6 +11,7 @@
     "start": "node --enable-source-maps dist/src/server.js",
     "db:start": "sh scripts/db.sh start",
     "db:stop": "sh scripts/db.sh stop",
+    "db:respaldo": "sh scripts/respaldo.sh",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
