@@ -182,7 +182,8 @@ export function searchTerms(query: string): SearchTerms | null {
   const text = REGIONAL_PHRASES.reduce(
     (all, [phrase, word]) => all.replace(phrase, word),
     clean(query),
-  );
+    // "KG" suelto no viene en el nombre: el producto ya se guarda como "por kilo".
+  ).replace(/(?<=[A-Z]) (POR )?(KILOS?|KGS?)(?![A-Z0-9])/g, '');
   if (!/[A-Z0-9]/.test(text)) return null;
   const all = text.split(' ');
   const kept = all.filter((word, i) => useful(word, i) && useful(canonicalWord(word), i));
