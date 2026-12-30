@@ -2,6 +2,13 @@ import type { PrismaClient } from '@prisma/client';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { ManageAccount } from './modules/accounts/application/useCases/ManageAccount.js';
+import { PrismaAccountRepository } from './modules/accounts/infrastructure/PrismaAccountRepository.js';
+import { ScryptHasher } from './modules/accounts/infrastructure/ScryptHasher.js';
+import { accountsRouter } from './modules/accounts/presentation/http/accounts.routes.js';
+import { Moderate } from './modules/moderation/application/useCases/Moderate.js';
+import { PrismaModerationRepository } from './modules/moderation/infrastructure/persistence/PrismaModerationRepository.js';
+import { moderationRouter } from './modules/moderation/presentation/http/moderation.routes.js';
 import { productsRouter } from './modules/products/presentation/http/products.routes.js';
 import { ticketsRouter } from './modules/tickets/presentation/http/tickets.routes.js';
 import type { Env } from './shared/config/env.js';
@@ -27,6 +34,12 @@ export function createApp(env: Env, prisma: PrismaClient) {
   });
   app.use('/api/v1', productsRouter(prisma));
   app.use('/api/v1', ticketsRouter(prisma));
+  const accounts = new ManageAccount(new PrismaAccountRepository(prisma), new ScryptHasher());
+  app.use('/api/v1', accountsRouter(accounts));
+  app.use(
+    '/api/v1',
+    moderationRouter(new Moderate(new PrismaModerationRepository(prisma), accounts)),
+  );
 
   app.use((_request, _response, next) => next(new AppError('No existe', 404, 'NOT_FOUND')));
   app.use(errorHandler);

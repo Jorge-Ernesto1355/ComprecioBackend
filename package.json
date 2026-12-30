@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "products:regroup": "tsx src/regroup.ts",
     "products:separar": "tsx src/separar.ts",
+    "accounts:rol": "tsx src/rol.ts",
     "rondas:quitar": "tsx scripts/rondas/quitar.ts",
     "seed": "tsx scripts/seed/cargar.ts",
     "seed:normales": "tsx scripts/seed/cargar.ts normales",
