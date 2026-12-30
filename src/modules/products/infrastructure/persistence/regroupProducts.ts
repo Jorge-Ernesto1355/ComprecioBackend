@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { productKey, storeKey } from '../../domain/normalize.js';
 import { ambiguous, lacksSize, ownKey } from '../../domain/size.js';
+import { splitKey, splitName } from '../../domain/split.js';
 import { tidy } from '../../domain/tidy.js';
 
 /**
@@ -28,10 +29,14 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
       });
       const products = await tx.product.findMany({ select: { id: true, key: true, name: true } });
 
+      const apart = new Set((await tx.productSplit.findMany()).map((split) => split.name));
+
       const groups = new Map<string, typeof items>();
       const noise: string[] = [];
       for (const item of items) {
-        const key = productKey(item.name!, Number(item.quantity));
+        const written = productKey(item.name!, Number(item.quantity));
+        const key =
+          written && apart.has(splitName(item.name!)) ? splitKey(written, item.name!) : written;
         if (!key) {
           if (item.productId) noise.push(item.id);
           continue;
@@ -153,7 +158,8 @@ function splitAmbiguous<Item extends { name: string | null }>(
       .split(' ')
       .map((word) => byStart.get(word.slice(0, 3)) ?? new Set<string[]>());
     const fewest = lists.sort((a, b) => a.size - b.size).find((list) => list.size > 0) ?? [];
-    if (!ambiguous(items[0]!.name!, key, fewest)) continue;
+    // Lo separado a mano ya tiene su propia ficha.
+    if (key.includes('#') || !ambiguous(items[0]!.name!, key, fewest)) continue;
     groups.delete(key);
     for (const item of items) {
       const own = ownKey(key, ...ownerOf(item));

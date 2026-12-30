@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { ambiguous, lacksSize, longestWords, ownKey } from '@/modules/products/domain/size.js';
+import type { Promo } from '@/modules/products/domain/product.js';
+import { splitKey, splitName } from '@/modules/products/domain/split.js';
 import { tidy } from '@/modules/products/domain/tidy.js';
 import type { TicketRepository } from '../../application/ports/TicketRepository.js';
 import type { NewTicket } from '../../domain/ticket.js';
@@ -36,6 +38,7 @@ export class PrismaTicketRepository implements TicketRepository {
         quantity: item.quantity.toNumber(),
         unitPrice: item.unitPrice.toNumber(),
         regularPrice: item.regularPrice?.toNumber() ?? null,
+        ...(item.promo && { promo: item.promo as Promo }),
         total: item.total.toNumber(),
         needsReview: item.needsReview,
       })),
@@ -86,8 +89,16 @@ export class PrismaTicketRepository implements TicketRepository {
         return { id: existing.id, created: false };
       }
 
+      const splits = await tx.productSplit.findMany({
+        where: { name: { in: read.map((item) => splitName(item.name)) } },
+      });
+      const apart = new Set(splits.map((split) => split.name));
       const items: typeof read = [];
       for (const item of read) {
+        if (item.key && apart.has(splitName(item.name))) {
+          items.push({ ...item, key: splitKey(item.key, item.name) });
+          continue;
+        }
         const doubt = item.key && (await this.isAmbiguous(tx, item.name, item.key));
         items.push(doubt ? { ...item, key: ownKey(item.key!, tokenHash, ticket.storeKey) } : item);
       }
@@ -114,6 +125,7 @@ export class PrismaTicketRepository implements TicketRepository {
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           regularPrice: item.regularPrice,
+          promo: item.promo,
           total: item.total,
           needsReview: item.needsReview,
         })),

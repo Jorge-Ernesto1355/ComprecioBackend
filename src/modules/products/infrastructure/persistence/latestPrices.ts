@@ -1,6 +1,12 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { storeLabel } from '../../domain/normalize.js';
-import { MAX_PRICE_RATIO, MIN_PRICE_RATIO, PRICE_VOTES } from '../../domain/product.js';
+import {
+  MAX_PRICE_RATIO,
+  MIN_PRICE_RATIO,
+  PRICE_VOTES,
+  type Promo,
+  type StorePrice,
+} from '../../domain/product.js';
 
 export interface LatestPrice {
   productId: string;
@@ -9,7 +15,17 @@ export interface LatestPrice {
   price: number;
   date: string;
   offer: boolean;
+  promo: Promo | null;
 }
+
+/** Lo que se publica de un precio: la oferta y su condición solo si las hubo. */
+export const published = ({ store, price, date, offer, promo }: LatestPrice): StorePrice => ({
+  store,
+  price,
+  date,
+  ...(offer && { offer }),
+  ...(offer && promo && { promo }),
+});
 
 /** Renglones que sirven para comparar tiendas. `i` es TicketItem y `t` es Ticket. */
 export const comparable = Prisma.sql`NOT i."needsReview" AND i."unitPrice" > 0 AND t."storeKey" IS NOT NULL`;
@@ -57,7 +73,7 @@ export async function latestPrices(
       SELECT DISTINCT ON (i."productId", t."storeKey")
         i."productId", t."storeKey", t."storeName" AS store,
         i."unitPrice"::float8 AS price, t.day::text AS date,
-        coalesce(i."regularPrice" > i."unitPrice", false) AS offer
+        coalesce(i."regularPrice" > i."unitPrice", false) AS offer, i.promo
       FROM "TicketItem" i JOIN "Ticket" t ON t.id = i."ticketId"
       LEFT JOIN (${medians(ids)}) med ON med."productId" = i."productId"
       WHERE i."productId" IN (${ids}) AND ${comparable} AND ${credible} ${recent}

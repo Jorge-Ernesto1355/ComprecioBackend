@@ -4,7 +4,7 @@ import type { ProductRepository } from '../../application/ports/ProductRepositor
 import { isByKilo, storeLabel } from '../../domain/normalize.js';
 import type { ProductSummary, StoreHistory, StorePrice } from '../../domain/product.js';
 import { OWN } from '../../domain/size.js';
-import { comparable, credible, latestPrices, medians } from './latestPrices.js';
+import { comparable, credible, latestPrices, medians, published } from './latestPrices.js';
 
 type Row = { id: string; name: string; key: string };
 
@@ -66,12 +66,7 @@ export class PrismaProductRepository implements ProductRepository {
 
   async prices(id: string): Promise<StorePrice[]> {
     const rows = await latestPrices(this.prisma, [id]);
-    return rows.map(({ store, price, date, offer }) => ({
-      store,
-      price,
-      date,
-      ...(offer && { offer }),
-    }));
+    return rows.map(published);
   }
 
   async history(id: string, since: string, until: string): Promise<StoreHistory[]> {
@@ -140,7 +135,7 @@ export class PrismaProductRepository implements ProductRepository {
         id,
         name,
         ...(isByKilo(key, name) && { unit: 'kilo' as const }),
-        best: best ? { store: best.store, price: best.price, date: best.date } : null,
+        best: best ? published(best) : null,
       };
     });
   }

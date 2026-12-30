@@ -11,12 +11,18 @@ export const PRICE_VOTES = 3;
 export const MIN_PRICE_RATIO = 0.4;
 export const MAX_PRICE_RATIO = 2.5;
 
+/** Lo que hay que cumplir para pagar el precio de oferta. */
+export const PROMOS = ['2x1', '3x2', '4x3', 'segundo', 'socio', 'mayoreo', 'combo'] as const;
+export type Promo = (typeof PROMOS)[number];
+
 export interface StorePrice {
   store: string;
   price: number;
   date: string;
   /** Solo aparece si el ticket marcaba un precio normal más alto. */
   offer?: true;
+  /** La condición de esa oferta, si se conoce. */
+  promo?: Promo;
 }
 
 /** Los precios creíbles de una tienda, del más viejo al más nuevo. */

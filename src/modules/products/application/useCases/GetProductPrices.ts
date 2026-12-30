@@ -1,5 +1,6 @@
 import { addDays, businessDay } from '@/shared/time/business-day.js';
 import { CATEGORY_LABELS, categoryOf } from '../../domain/categories.js';
+import { contentOf } from '../../domain/content.js';
 import { isByKilo, kiloKey } from '../../domain/normalize.js';
 import { ProductNotFoundError, RECENT_DAYS } from '../../domain/product.js';
 import { similar, similarStems } from '../../domain/similar.js';
@@ -19,6 +20,7 @@ export class GetProductPrices {
     return {
       ...found,
       unit: await this.unit(key, found.name),
+      content: isByKilo(key, found.name) ? null : contentOf(key),
       category: { slug, label: CATEGORY_LABELS.get(slug)! },
       prices: await this.repository.prices(id),
       history: await this.repository.history(id, addDays(today, -HISTORY_DAYS), today),

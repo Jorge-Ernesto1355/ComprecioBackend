@@ -17,6 +17,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "products:regroup": "tsx src/regroup.ts",
+    "products:separar": "tsx src/separar.ts",
+    "rondas:quitar": "tsx scripts/rondas/quitar.ts",
     "seed": "tsx scripts/seed/cargar.ts",
     "seed:normales": "tsx scripts/seed/cargar.ts normales",
     "seed:sucios": "tsx scripts/seed/cargar.ts sucios",

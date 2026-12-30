@@ -149,8 +149,9 @@ export const NOT_PRODUCT_LIKE = [
   /^BOLSA (DE )?(ECOLOGICA|REUTILIZABLE|CAMISETA|MANDADO|BIODEGRADABLE|COMPOSTABLE)$/,
   /^(CLIENTE|SOCIO|MEMBRESIA|CAJER[OA]|(LE )?ATENDIO|RFC|TEL|CEL|TELEFONO)\b/,
   /^(VARIOS|ARTICULOS? VARIOS?|(DEPTO|DEPARTAMENTO)( \d+)?|X{3,})$/,
-  // RFC de una persona, donde sea que venga.
-  /(?<![A-Z])[A-Z]{4}\d{6}[A-Z0-9]{3}(?![A-Z0-9])/,
+  // RFC de una persona o de la tienda, donde sea que venga, y la razón social.
+  /(?<![A-Z])[A-Z]{3,4}\d{6}[A-Z0-9]{3}(?![A-Z0-9])/,
+  /(?<=[A-Z] )(S ?A( ?B)?( ?P ?I)?|S DE R ?L) DE C ?V?$/,
   /\b(PINCHE|CULER[OA]|PENDEJ[OA]|PUT[OA]|CHINGAD[OA]|VERGA|MIERDA)S?\b/,
 ];
 

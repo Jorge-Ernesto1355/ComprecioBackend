@@ -31,5 +31,5 @@ export interface ProductRepository {
     since: string,
   ): Promise<ProductSummary[]>;
   /** Como `prices`, para varios productos a la vez. */
-  latest(ids: string[]): Promise<(Omit<StorePrice, 'offer'> & { productId: string })[]>;
+  latest(ids: string[]): Promise<(Omit<StorePrice, 'offer' | 'promo'> & { productId: string })[]>;
 }

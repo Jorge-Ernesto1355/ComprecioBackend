@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROMOS } from '@/modules/products/domain/product.js';
 
 export const monthQuerySchema = z
   .object({ month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/) })
@@ -41,6 +42,8 @@ export const saveTicketSchema = z
             quantity: amount.positive().max(100_000),
             unitPrice: amount,
             regularPrice: amount.nullable(),
+            // Opcional: los teléfonos con la versión anterior no la mandan.
+            promo: z.enum(PROMOS).optional(),
             total: amount,
             needsReview: z.boolean(),
           })

@@ -1,4 +1,5 @@
 /** Fallos encontrados con los datos de las rondas (docs/casos.md). */
+import { contentOf } from './content.js';
 import { productKey, storeKey } from './normalize.js';
 import { similar } from './similar.js';
 import { ambiguous, lacksSize, ownKey } from './size.js';
@@ -119,6 +120,33 @@ describe('un nombre sin tamaño no se une si hay varias presentaciones', () => {
     expect(own).not.toBe(ownKey('CREMA LUBRIDERM', 'telefono-1', 'LEY'));
     expect(own).not.toContain('telefono');
   });
+});
+
+describe('cuánto trae, para comparar por unidad', () => {
+  it.each([
+    ['COCA COLA 600ML', 0.6, 'litro'],
+    ['COCA COLA 2.5 L', 2.5, 'litro'],
+    ['CERVEZA CORONA 6X355ML', 2.13, 'litro'],
+    ['CERVEZA CORONA 3 PACK 355ML', 1.065, 'litro'],
+    ['ARROZ SOS 900 GR', 0.9, 'kilo'],
+    ['ACEITE 1/2 L', 0.5, 'litro'],
+    ['HUEVO SAN JUAN 18 PZ', 18, 'pieza'],
+    ['JABON DOVE 4X120G', 0.48, 'kilo'],
+    ['PARACETAMOL 500 MG 20 PZ', 20, 'pieza'],
+  ])('%s: %d %s', (name, amount, unit) =>
+    expect(contentOf(productKey(name)!)).toEqual({ amount, unit }),
+  );
+  it.each(['AGUACATE HASS', 'LECHE LALA 1L', 'COCA 600', 'CREMA 200G 240ML'])(
+    '%s: sin comparación por unidad',
+    (name) => expect(contentOf(productKey(name)!)).toBeNull(),
+  );
+});
+
+describe('la razón social y el RFC de la tienda no son productos', () => {
+  it.each(['NUEVA WAL MART DE MEXICO S DE RL DE CV', 'TIENDAS SORIANA SA DE CV', 'TSO991022PB6'])(
+    '%s',
+    (name) => expect(productKey(name)).toBeNull(),
+  );
 });
 
 describe('tiendas mexicanas', () => {

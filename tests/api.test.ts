@@ -730,6 +730,51 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     expect((await get('/tickets', me)).body.data[0].items).toHaveLength(4);
   });
 
+  it('guarda la condición de la oferta y la enseña con el precio', async () => {
+    const me = newToken();
+    const offer = { quantity: 2, regularPrice: 36, total: 36 };
+    await post(me, ticket('Ley', [item('ATUN TUNY 130G', 18, { ...offer, promo: '2x1' })]));
+    await post(newToken(), ticket('Soriana', [item('ATUN TUNY 130G', 30, { promo: 'socio' })]));
+    const tuna = (await get('/products/search?q=atun')).body.data[0];
+    expect(tuna.best).toMatchObject({ store: 'Ley', offer: true, promo: '2x1' });
+    const { prices, content } = await detail(tuna.id);
+    expect(prices[0]).toEqual({ store: 'Ley', price: 18, date: today, offer: true, promo: '2x1' });
+    // Sin precio normal más alto no es una oferta.
+    expect(prices[1]).toEqual({ store: 'Soriana', price: 30, date: today });
+    expect(content).toEqual({ amount: 0.13, unit: 'kilo' });
+    expect((await get('/tickets', me)).body.data[0].items[0]).toMatchObject({
+      regularPrice: 36,
+      promo: '2x1',
+    });
+    const bad = await post(me, ticket('Ley', [item('ATUN', 18, { promo: 'gratis' })]));
+    expect(bad.status).toBe(400);
+  });
+
+  it('una unión equivocada se puede deshacer y volver a permitir', async () => {
+    const names = ['LECHE LALA 1L', 'LECHE LALA 1000ML'];
+    const send = () =>
+      post(
+        newToken(),
+        ticket(
+          'Ley',
+          names.map((name) => item(name, 28)),
+        ),
+      );
+    await prisma.productSplit.deleteMany();
+    await send();
+    expect(await find('lala')).toHaveLength(1);
+    await prisma.productSplit.create({ data: { name: 'LECHE LALA 1000ML' } });
+    await regroupProducts(prisma);
+    expect(await find('lala')).toHaveLength(2);
+    // Lo que llega después respeta la separación, y reagrupar no la deshace.
+    await send();
+    expect(await regroupProducts(prisma)).toMatchObject({ moved: 0, created: 0 });
+    expect(await find('lala')).toHaveLength(2);
+    await prisma.productSplit.deleteMany();
+    await regroupProducts(prisma);
+    expect(await find('lala')).toHaveLength(1);
+  });
+
   it('frena demasiados envíos desde la misma IP', async () => {
     let status = 0;
     for (let i = 0; i < 31 && status !== 429; i += 1) status = (await post(null, {})).status;

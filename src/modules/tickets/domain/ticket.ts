@@ -1,4 +1,5 @@
 import { productKey, storeKey } from '@/modules/products/domain/normalize.js';
+import type { Promo } from '@/modules/products/domain/product.js';
 import { businessDay } from '@/shared/time/business-day.js';
 
 /** Solo lo que se lee en el ticket. */
@@ -17,6 +18,7 @@ export interface ScannedItem {
   quantity: number;
   unitPrice: number;
   regularPrice: number | null;
+  promo?: Promo;
   total: number;
   needsReview: boolean;
 }
@@ -51,6 +53,8 @@ export function toNewTicket(scanned: ScannedTicket, now: Date) {
     items: scanned.items.map((item) => ({
       ...item,
       name: item.name.trim(),
+      // Sin un precio normal más alto no hubo oferta de qué hablar.
+      promo: (item.regularPrice ?? 0) > item.unitPrice ? (item.promo ?? null) : null,
       key: productKey(item.name, item.quantity),
       needsReview: item.needsReview || !fitsArithmetic(item.quantity, item.unitPrice, item.total),
     })),
