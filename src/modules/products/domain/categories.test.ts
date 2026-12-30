@@ -18,6 +18,16 @@ describe('categoría por nombre', () => {
     ['CREMA DE CACAHUATE ALADINO 425G', 'despensa'],
     ['CREMA NIVEA 200ML', 'higiene-bebe'],
     ['CREMA LALA 426ML', 'lacteos-huevo'],
+    ['PASTEL DE CHOCOLATE', 'pan-tortillas'],
+    ['LOMO DE CERDO KG', 'carnes-pescados'],
+    ['PILA DURACELL AA 4PZ', 'limpieza-hogar'],
+    ['PAPEL ALUMINIO 20M', 'limpieza-hogar'],
+    ['JUGO MAGGI 100ML', 'despensa'],
+    ['PARACETAMOL 500MG 10 TABS', 'farmacia'],
+    ['JARABE AMBROXOL 120ML', 'farmacia'],
+    ['CROQUETAS PEDIGREE POLLO 2KG', 'mascotas'],
+    ['ALIMENTO PARA GATO WHISKAS ATUN 85G', 'mascotas'],
+    ['JABON DE AVENA 120G', 'higiene-bebe'],
     ['XYZ RARO', 'otros'],
   ])('%s es %s', (name, category) => expect(categoryOf(name)).toBe(category));
 

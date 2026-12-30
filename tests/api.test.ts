@@ -537,6 +537,25 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     });
   });
 
+  it('al guardar un ticket cada producto entra a su categoría', async () => {
+    const wanted = {
+      'JITOMATE SALADET KG': 'frutas-verduras',
+      'PASTEL TRES LECHES 1KG': 'pan-tortillas',
+      'PARACETAMOL 500MG 10 TABS': 'farmacia',
+      'CROQUETAS PEDIGREE 2KG': 'mascotas',
+    };
+    const names = Object.keys(wanted);
+    await post(
+      newToken(),
+      ticket(
+        'Ley',
+        names.map((name) => item(name, 30)),
+      ),
+    );
+    const list = (await get('/products/categories')).body.data as { slug: string }[];
+    expect(list.map(({ slug }) => slug).sort()).toEqual(Object.values(wanted).sort());
+  });
+
   it('una categoría se recorre por páginas sin repetir ni saltar', async () => {
     const token = newToken();
     const names = Array.from(
