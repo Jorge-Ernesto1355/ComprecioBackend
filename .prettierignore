@@ -1,0 +1,4 @@
+dist
+coverage
+.pgdata
+package-lock.json

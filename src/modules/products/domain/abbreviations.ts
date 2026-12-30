@@ -1,0 +1,145 @@
+/** Cómo escriben las tiendas. Solo datos, y solo lo que no tiene dos lecturas. */
+
+const EXPANSIONS: [string, string][] = [
+  ['GALL GALLET', 'GALLETA'],
+  ['LECH LCHE', 'LECHE'],
+  ['DESLAC DESLACT DESLACTOSA', 'DESLACTOSADA'],
+  ['DESCREM', 'DESCREMADA'],
+  ['SEMIDESC', 'SEMIDESCREMADA'],
+  ['ENT', 'ENTERA'],
+  ['AZUC', 'AZUCAR'],
+  ['ACEIT ACTE', 'ACEITE'],
+  ['JAB', 'JABON'],
+  ['DETERG DET', 'DETERGENTE'],
+  ['SHAMP SHPOO', 'SHAMPOO'],
+  ['SUAV', 'SUAVIZANTE'],
+  ['SALCH', 'SALCHICHA'],
+  ['JAM JMON', 'JAMON'],
+  ['YOG YOGUR YOGHURT', 'YOGURT'],
+  ['MANTEQ', 'MANTEQUILLA'],
+  ['MAYO', 'MAYONESA'],
+  ['CERV', 'CERVEZA'],
+  ['REFR', 'REFRESCO'],
+  ['SERV', 'SERVILLETA'],
+  ['CHOC', 'CHOCOLATE'],
+  ['BCO BLCO', 'BLANCO'],
+  ['BCA BLCA', 'BLANCA'],
+  ['NEG', 'NEGRO'],
+  ['GDE', 'GRANDE'],
+  ['NESCA', 'NESCAFE'],
+  ['CANELIT', 'CANELITAS'],
+  ['DESOD', 'DESODORANTE'],
+  ['CRMA', 'CREMA'],
+  ['PZA PZAS PZS', 'PZ'],
+  ['HVO HVOS', 'HUEVO'],
+  ['HIG', 'HIGIENICO'],
+];
+
+export const ABBREVIATIONS = new Map(
+  EXPANSIONS.flatMap(([short, full]) => short.split(' ').map((word) => [word, full] as const)),
+);
+
+/** Abreviaturas que solo se entienden junto a otra palabra. En mayúsculas y sin acentos. */
+export const PHRASES: [RegExp, string][] = [
+  [/\bPAP HIG\b/, 'PAPEL HIGIENICO'],
+  [/\bPAPEL (?:DE )?BANO\b/, 'PAPEL HIGIENICO'],
+  [/(\bPAPEL HIG.*\s\d+) ?R\b/, '$1 ROLLOS'],
+  [/\bATUN DOL\b/, 'ATUN DOLORES'],
+  [/\b(?:ACEITE|ACEIT|ACTE) COMESTIBLE\b/, 'ACEITE'],
+  // En un refresco es "sin azúcar"; en una cerveza, "sin alcohol".
+  [/\b(COCA|PEPSI|REFRESCO|REFR)\b(.*)\bS\/A\b/, '$1$2SIN AZUCAR'],
+  [/\bC\/(\d{1,3})(?![\d.,/A-Z])/, ' $1PZ'],
+  // "JAMON 1/4": la fracción sola es de kilo.
+  [/(\b(?:JAMON|JMON|JAM|QUESO)\b.*\s1\/[2-4])$/, '$1 KG'],
+];
+
+/** En plural nombran otra cosa: papas fritas no es papa, y "dona" choca con la marca Doña. */
+export const KEEP_PLURAL = new Set(['PAPAS', 'DONAS']);
+
+export const CONNECTORS = new Set(['DE', 'DEL', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'EN']);
+
+/** Empaque que no cambia el producto, salvo que sea lo que se vende (primera palabra). */
+export const PACKAGING = new Set(['BOLSA', 'PAQUETE', 'PAQ', 'PQT', 'BOTELLA']);
+
+/** Dicen qué es el producto. Con dos, el orden importa: chocolate de leche no es leche de chocolate. */
+export const KINDS = new Set(
+  (
+    'ACEITE AGUA ARROZ AVENA CACAHUATE CAFE CEREAL CHILE CHOCOLATE COCO CREMA DULCE GALLETA GELATINA ' +
+    'HARINA HELADO HUEVO JABON JUGO LECHE MAIZ MANTEQUILLA PALETA PAN PAPA PAPEL PASTA PASTEL PURE ' +
+    'QUESO SALSA SHAMPOO SOPA TE TOMATE TORTILLA TOSTADA TRIGO YOGURT'
+  ).split(' '),
+);
+
+export const MILK_BRANDS = [['LALA'], ['ALPURA'], ['SANTA', 'CLARA'], ['SELLO', 'ROJO']];
+
+export const MILK_TYPES = new Set([
+  'ENTERA',
+  'DESLACTOSADA',
+  'DESCREMADA',
+  'SEMIDESCREMADA',
+  'LIGHT',
+]);
+
+/**
+ * Cadenas y cómo aparecen escritas (en mayúsculas y sin símbolos). El nombre completo debe
+ * coincidir: «Abarrotes Ley» no es Ley.
+ */
+export const CHAINS: [RegExp, string][] = [
+  [/^(WAL ?MART|WLAMART|WALMRT)( SUPER ?CENTER| EXPRESS)?$/, 'Walmart'],
+  [/^(MI )?(BODEGA )?AURR?ERR?A( EXPRESS)?$/, 'Bodega Aurrera'],
+  [/^(HIPER )?SORIANA( HIPER| SUPER| MERCADO| EXPRESS)?$/, 'Soriana'],
+  [/^(CASA |SUPER )?LEY( EXPRESS)?$/, 'Ley'],
+  [/^CHEDRAUI( SELECTO)?$/, 'Chedraui'],
+  [/^OXXO$/, 'Oxxo'],
+];
+
+/** Renglones del ticket que no son productos. Solo el nombre completo: «Colgate Total» sí lo es. */
+export const NOT_PRODUCT = new Set([
+  'TOTAL',
+  'TOTAL A PAGAR',
+  'TOTAL MXN',
+  'SUBTOTAL',
+  'SUB TOTAL',
+  'IVA',
+  'I V A',
+  'IVA 16%',
+  'IVA 8%',
+  'IVA 0%',
+  'IEPS',
+  'CAMBIO',
+  'EFECTIVO',
+  'TARJETA',
+  'PAGO',
+  'DESCUENTO',
+  'AHORRO',
+  'PRODUCTO',
+  'PRODUCTO SIN NOMBRE',
+  'ARTICULO',
+  'ASDF',
+]);
+
+/** Lo que en México se vende por kilo aunque el ticket diga «1». Aguacate o lechuga no: van por pieza. */
+export const BY_KILO = new Set(
+  (
+    'JITOMATE TOMATE CEBOLLA LIMON GUAYABA PLATANO PAPA ZANAHORIA MANZANA NARANJA MANGO PAPAYA UVA PERA DURAZNO ' +
+    'MANDARINA CALABACITA BISTEC MOLIDA PECHUGA CHULETA'
+  ).split(' '),
+);
+export const VARIETIES = new Set(
+  (
+    'SALADET BOLA BLANCA MORADA ROJA VERDE COLIMA PERSA SIN SEMILLA CHIAPAS TABASCO MACHO GALA GOLDEN FUJI ' +
+    'VALENCIA ATAULFO MANILA MARADOL ITALIANA RES CERDO POLLO AHUMADA'
+  ).split(' '),
+);
+
+/** Cambian el producto: si uno la trae y el otro no, no se sugieren como iguales. */
+export const VARIANTS = ['LIGHT', 'ZERO', 'DIET', 'SIN', 'DESCAFEINADO'];
+
+/** Al buscar una clase de producto también valen sus marcas: el ticket casi nunca dice «refresco». */
+const SODAS = ['COCA', 'PEPSI', 'SPRITE', 'FANTA', 'SQUIRT', 'SIDRAL', 'MIRINDA', 'JARRITO'];
+export const SYNONYMS = new Map([
+  ['REFRESCO', SODAS],
+  ['SODA', SODAS],
+  ['BLANQUEADOR', ['CLORO', 'CLORALEX']],
+  ['LAVATRASTES', ['SALVO']],
+]);

@@ -1,0 +1,128 @@
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { storeLabel } from '@/modules/products/domain/normalize.js';
+import {
+  comparable,
+  credible,
+  latestPrices,
+  medians,
+} from '@/modules/products/infrastructure/persistence/latestPrices.js';
+import type { HomeQuery, HomeRepository } from '../../application/ports/HomeRepository.js';
+import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
+
+export class PrismaHomeRepository implements HomeRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async month(tokenHash: string, query: HomeQuery): Promise<MonthData> {
+    // Un mes pasado no se juzga con precios posteriores.
+    const median = medians(
+      Prisma.sql`SELECT "productId" FROM mine`,
+      Prisma.sql`AND t.day < ${query.end}::date`,
+    );
+    const [totals, items] = await Promise.all([
+      this.prisma.$queryRaw<{ spent: number; tickets: number }[]>`
+        SELECT coalesce(sum(coalesce(
+          nullif(t.total, 0),
+          (SELECT sum(i.total) FROM "TicketItem" i WHERE i."ticketId" = t.id),
+          0)), 0)::float8 AS spent, count(*)::int AS tickets
+        FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
+        WHERE d."tokenHash" = ${tokenHash}
+          AND t.day >= ${query.start}::date AND t.day < ${query.end}::date`,
+      this.prisma.$queryRaw<MonthData['items']>`
+        WITH mine AS (
+          SELECT i."ticketId", i."productId", i.quantity, i."unitPrice", i."regularPrice",
+            t."storeKey"
+          FROM "TicketItem" i
+          JOIN "Ticket" t ON t.id = i."ticketId"
+          JOIN "Device" d ON d.id = t."deviceId"
+          WHERE d."tokenHash" = ${tokenHash}
+            AND t.day >= ${query.start}::date AND t.day < ${query.end}::date
+            AND NOT i."needsReview" AND i."unitPrice" > 0
+        ),
+        med AS (${median}),
+        -- Suma y conteo por producto y ticket, una sola vez para todo el mes.
+        seen AS (
+          SELECT i."productId", i."ticketId", sum(i."unitPrice") AS total, count(*) AS n
+          FROM "TicketItem" i JOIN "Ticket" t ON t.id = i."ticketId"
+          LEFT JOIN med ON med."productId" = i."productId"
+          WHERE i."productId" IN (SELECT "productId" FROM mine)
+            AND ${comparable} AND ${credible} AND t.day >= ${query.averagesSince}::date AND t.day < ${query.end}::date
+          GROUP BY i."productId", i."ticketId"
+        ),
+        product AS (
+          SELECT "productId", sum(total) AS total, sum(n) AS n FROM seen GROUP BY "productId"
+        )
+        SELECT i."unitPrice"::float8 AS paid, i.quantity::float8 AS quantity,
+          i."regularPrice"::float8 AS "regularPrice",
+          -- El promedio excluye el ticket del propio renglón.
+          CASE WHEN i."storeKey" IS NOT NULL THEN
+            ((p.total - coalesce(s.total, 0)) / nullif(p.n - coalesce(s.n, 0), 0))::float8
+          END AS average
+        FROM mine i
+        LEFT JOIN med ON med."productId" = i."productId"
+        LEFT JOIN product p ON p."productId" = i."productId"
+        LEFT JOIN seen s ON s."productId" = i."productId" AND s."ticketId" = i."ticketId"
+        -- Un precio propio absurdo (mal leído) no presume ahorro; lo gastado no cambia.
+        WHERE ${credible}`,
+    ]);
+    return { spent: totals[0]?.spent ?? 0, tickets: totals[0]?.tickets ?? 0, items };
+  }
+
+  async monthBounds(tokenHash: string, currentStart: string, today: string) {
+    const [bounds] = await this.prisma.$queryRaw<
+      { firstMonth: string | null; lastMonth: string | null }[]
+    >`
+      SELECT to_char(min(t.day), 'YYYY-MM-01') AS "firstMonth",
+        to_char(max(t.day) FILTER (WHERE t.day < ${currentStart}::date), 'YYYY-MM-01')
+          AS "lastMonth"
+      FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
+      WHERE d."tokenHash" = ${tokenHash} AND t.day <= ${today}::date
+        -- Un año mal leído ("2001") no abre décadas de meses vacíos.
+        AND t.day > ${today}::date - interval '2 years'`;
+    return bounds!;
+  }
+
+  async purchases(tokenHash: string, limit: number) {
+    const rows = await this.prisma.$queryRaw<Purchase[]>`
+      WITH mine AS (
+        SELECT i.id, i."productId", i."ticketId", i."unitPrice", t."storeKey", t."storeName",
+          t.day, t."savedAt"
+        FROM "TicketItem" i
+        JOIN "Ticket" t ON t.id = i."ticketId"
+        JOIN "Device" d ON d.id = t."deviceId"
+        WHERE d."tokenHash" = ${tokenHash} AND i."productId" IS NOT NULL
+          AND NOT i."needsReview" AND i."unitPrice" > 0
+      ),
+      top AS (
+        SELECT m."productId", p.name FROM mine m JOIN "Product" p ON p.id = m."productId"
+        GROUP BY m."productId", p.name
+        ORDER BY count(DISTINCT m."ticketId") DESC, max(m.day) DESC, p.name
+        LIMIT ${limit}
+      )
+      SELECT m."productId", top.name, m."ticketId", m."storeKey", m."storeName" AS store,
+        m."unitPrice"::float8 AS price, m.day::text AS date
+      FROM mine m JOIN top ON top."productId" = m."productId"
+      ORDER BY m.day DESC, m."savedAt" DESC, m.id`;
+    return rows.map((row) => ({ ...row, store: row.store && storeLabel(row.store) }));
+  }
+
+  async offers(tokenHash: string, since: string): Promise<StoreOffer[]> {
+    const bought = await this.prisma.$queryRaw<
+      { productId: string; name: string; times: number }[]
+    >`
+      SELECT p.id AS "productId", p.name, count(DISTINCT t.id)::int AS times
+      FROM "TicketItem" i
+      JOIN "Ticket" t ON t.id = i."ticketId"
+      JOIN "Device" d ON d.id = t."deviceId"
+      JOIN "Product" p ON p.id = i."productId"
+      WHERE d."tokenHash" = ${tokenHash}
+      GROUP BY p.id`;
+    const byId = new Map(bought.map((product) => [product.productId, product]));
+    const prices = await latestPrices(this.prisma, [...byId.keys()], since);
+    return prices.map(({ productId, store, price, date }) => ({
+      ...byId.get(productId)!,
+      store,
+      price,
+      date,
+    }));
+  }
+}

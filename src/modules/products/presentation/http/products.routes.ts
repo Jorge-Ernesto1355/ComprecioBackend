@@ -1,0 +1,28 @@
+import type { PrismaClient } from '@prisma/client';
+import { Router } from 'express';
+import { rateLimit } from '@/shared/config/http/rate-limiter.js';
+import { GetCategories } from '../../application/useCases/GetCategories.js';
+import { GetPopularProducts } from '../../application/useCases/GetPopularProducts.js';
+import { GetProductPrices } from '../../application/useCases/GetProductPrices.js';
+import { SearchProducts } from '../../application/useCases/SearchProducts.js';
+import { PrismaProductRepository } from '../../infrastructure/persistence/PrismaProductRepository.js';
+import { ProductsController } from './ProductsController.js';
+
+export function productsRouter(prisma: PrismaClient) {
+  const repository = new PrismaProductRepository(prisma);
+  const controller = new ProductsController(
+    new GetPopularProducts(repository),
+    new SearchProducts(repository),
+    new GetProductPrices(repository),
+    new GetCategories(repository),
+  );
+  const router = Router();
+  // La búsqueda pide una vez por pausa al escribir: límite holgado.
+  router.use('/products', rateLimit(240, 60_000));
+  router.get('/products/popular', controller.popular);
+  router.get('/products/search', controller.search);
+  router.get('/products/categories', controller.categories);
+  router.get('/products/categories/:slug', controller.category);
+  router.get('/products/:id/prices', controller.prices);
+  return router;
+}

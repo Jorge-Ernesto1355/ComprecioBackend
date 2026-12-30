@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Un teléfono anónimo. Solo se guarda la huella SHA-256 de su token.
+model Device {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  tickets   Ticket[]
+}
+
+model Ticket {
+  id          String       @id @default(cuid())
+  deviceId    String
+  clientId    String
+  storeName   String?
+  storeKey    String?
+  /// Fecha impresa en el ticket (sin hora).
+  purchasedAt DateTime?    @db.Date
+  savedAt     DateTime
+  /// Día al que cuenta: la fecha del ticket o, si falta, el día en que se guardó (Mazatlán).
+  day         DateTime     @db.Date
+  total       Decimal?     @db.Decimal(12, 2)
+  createdAt   DateTime     @default(now())
+  device      Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  items       TicketItem[]
+
+  @@unique([deviceId, clientId])
+  @@index([deviceId, day])
+}
+
+model Product {
+  id        String       @id @default(cuid())
+  /// Clave canónica de productKey: igual clave, mismo producto.
+  key       String       @unique
+  name      String
+  createdAt DateTime     @default(now())
+  items     TicketItem[]
+
+  @@index([key(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+model TicketItem {
+  id           String   @id @default(cuid())
+  ticketId     String
+  /// null si el renglón no tiene un nombre que se pueda comparar.
+  productId    String?
+  /// Tal como venía en el ticket, para poder reagrupar. null en renglones viejos sin producto.
+  name         String?
+  quantity     Decimal  @db.Decimal(12, 3)
+  unitPrice    Decimal  @db.Decimal(12, 2)
+  regularPrice Decimal? @db.Decimal(12, 2)
+  total        Decimal  @db.Decimal(12, 2)
+  needsReview  Boolean
+  ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  product      Product? @relation(fields: [productId], references: [id])
+
+  @@index([ticketId])
+  @@index([productId])
+}

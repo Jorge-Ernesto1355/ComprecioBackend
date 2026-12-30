@@ -1,0 +1,60 @@
+{
+  "name": "comprecio-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend de Comprecio con arquitectura hexagonal modular.",
+  "main": "dist/src/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc-alias -p tsconfig.json",
+    "dev": "tsx watch src/server.ts",
+    "start": "node --enable-source-maps dist/src/server.js",
+    "db:start": "sh scripts/db.sh start",
+    "db:stop": "sh scripts/db.sh stop",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "products:regroup": "tsx src/regroup.ts",
+    "seed": "tsx scripts/seed/cargar.ts",
+    "seed:normales": "tsx scripts/seed/cargar.ts normales",
+    "seed:sucios": "tsx scripts/seed/cargar.ts sucios",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prisma:generate": "node scripts/prisma.mjs generate",
+    "prisma:migrate:status": "node scripts/prisma.mjs migrate status",
+    "prisma:migrate:deploy": "node scripts/prisma.mjs migrate deploy",
+    "prisma:migrate:dev": "node scripts/prisma.mjs migrate dev",
+    "prisma:format": "node scripts/prisma.mjs format",
+    "prisma:validate": "node scripts/prisma.mjs validate"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "helmet": "^8.3.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^9.1.2",
+    "prettier": "^3.10.3",
+    "prisma": "^6.19.3",
+    "tsc-alias": "^1.9.13",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^2.1.9"
+  }
+}
