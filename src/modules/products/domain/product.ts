@@ -11,6 +11,15 @@ export const PRICE_VOTES = 3;
 export const MIN_PRICE_RATIO = 0.4;
 export const MAX_PRICE_RATIO = 2.5;
 
+/**
+ * Con estos votos recientes en la misma tienda, un precio que se aleja del de los demás espera a
+ * que otros lo confirmen. Una oferta sí puede alejarse.
+ */
+export const STORE_VOTES = 4;
+export const STORE_DAYS = 14;
+export const STORE_MIN_RATIO = 0.6;
+export const STORE_MAX_RATIO = 1.6;
+
 /** Lo que hay que cumplir para pagar el precio de oferta. */
 export const PROMOS = ['2x1', '3x2', '4x3', 'segundo', 'socio', 'mayoreo', 'combo'] as const;
 export type Promo = (typeof PROMOS)[number];

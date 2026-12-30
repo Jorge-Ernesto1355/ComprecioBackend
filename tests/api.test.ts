@@ -756,6 +756,28 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     expect((await find('arorz')).map((p) => p.name)).toEqual(['ARROZ SOS 900G']);
   });
 
+  it('un solo teléfono no cambia el precio que otros tres confirman en esa tienda', async () => {
+    const say = (price: number, days = 0, extra = {}) =>
+      post(
+        newToken(),
+        ticket('Ley', [item('ARROZ SOS 900G', price, extra)], {
+          date: addDays(today, -days),
+          total: price * 10,
+        }),
+      );
+    const price = async () =>
+      (await get('/products/search?q=arroz')).body.data[0].best as { price: number };
+    for (const p of [20, 21, 20.5]) await say(p, 3);
+    await say(38);
+    expect((await price()).price).toBe(20.5);
+    // Una oferta sí puede alejarse: trae su precio normal.
+    await say(10.5, 0, { regularPrice: 21 });
+    expect(await price()).toMatchObject({ price: 10.5, offer: true });
+    // Si los demás lo confirman, el precio nuevo gana.
+    for (let i = 0; i < 3; i += 1) await say(38.5);
+    expect([38, 38.5]).toContain((await price()).price);
+  });
+
   it('una unión equivocada se puede deshacer y volver a permitir', async () => {
     const names = ['LECHE LALA 1L', 'LECHE LALA 1000ML'];
     const send = () =>
