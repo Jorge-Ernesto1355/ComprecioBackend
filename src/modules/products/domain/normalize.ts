@@ -53,6 +53,8 @@ const isNoise = (text: string) =>
 function clean(name: string): string {
   return (
     PHRASES.reduce((text, [short, full]) => text.replace(short, full), plain(tidy(name)))
+      // "SHAMPOOO": ninguna palabra lleva tres vocales iguales seguidas.
+      .replace(/([AEIOU])\1{2,}/g, '$1$1')
       // Prefijo de empaque "1/40GR"; "1/2 KG" es una fracción y se conserva.
       .replace(/(^|\s)1\/(?=\d{2}|\d+[.,]\d|1(?!\d)|[5-9] ?(?:LITROS?|LTS?|L)\b)/g, '$1')
       .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')

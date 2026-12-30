@@ -64,6 +64,7 @@ describe('el mismo producto como lo escribe cada caja', () => {
     ['CERV CORONA EXTRA 6X355ML', 'CERVEZA CORONA EXTRA 6PK 355ML'],
     ['CERV CORONA EXTRA 6X355ML', 'CERVEZA CORONA EXTRA 6/355ML'],
     ['BROCOLI KG', 'BROCOLI 1 KG'],
+    ['SHAMPOOO SAVILE BIOTINA 700ML', 'SHAMPOO SAVILE BIOTINA 700ML'],
   ])('junta %s con %s', (a, b) => expect(productKey(a)).toBe(productKey(b)));
 
   it.each([

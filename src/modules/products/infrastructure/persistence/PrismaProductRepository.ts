@@ -13,8 +13,18 @@ const TYPO = 0.5;
 
 const resembles = (word: string) =>
   /^[A-Z]{4,}$/.test(word)
-    ? Prisma.sql`word_similarity(${word}, p.key) >= ${TYPO}::real`
+    ? Prisma.sql`(word_similarity(${word}, p.key) >= ${TYPO}::real OR ${Prisma.join(
+        swapped(word).map(contains),
+        ' OR ',
+      )})`
     : contains(word);
+
+/** "LEHCE" por "LECHE": dos letras volteadas casi no comparten trigramas con la correcta. */
+const swapped = (word: string) =>
+  Array.from(
+    { length: word.length - 1 },
+    (_, i) => word.slice(0, i) + word[i + 1] + word[i] + word.slice(i + 2),
+  );
 
 const contains = (word: string) => Prisma.sql`p.key LIKE ${`%${escapeLike(word)}%`}`;
 

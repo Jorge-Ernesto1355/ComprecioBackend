@@ -750,6 +750,12 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('la búsqueda perdona dos letras volteadas', async () => {
+    await post(newToken(), ticket('Ley', [item('LECHE LALA 1L', 28), item('ARROZ SOS 900G', 36)]));
+    expect((await find('lehce')).map((p) => p.name)).toEqual(['LECHE LALA 1L']);
+    expect((await find('arorz')).map((p) => p.name)).toEqual(['ARROZ SOS 900G']);
+  });
+
   it('una unión equivocada se puede deshacer y volver a permitir', async () => {
     const names = ['LECHE LALA 1L', 'LECHE LALA 1000ML'];
     const send = () =>
