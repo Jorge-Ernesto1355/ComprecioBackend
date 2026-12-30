@@ -3,6 +3,7 @@ import type { SearchTerms } from '../../domain/normalize.js';
 import type { ProductRepository } from '../../application/ports/ProductRepository.js';
 import { isByKilo, storeLabel } from '../../domain/normalize.js';
 import type { ProductSummary, StoreHistory, StorePrice } from '../../domain/product.js';
+import { OWN } from '../../domain/size.js';
 import { comparable, credible, latestPrices, medians } from './latestPrices.js';
 
 type Row = { id: string; name: string; key: string };
@@ -17,6 +18,9 @@ const resembles = (word: string) =>
 
 const contains = (word: string) => Prisma.sql`p.key LIKE ${`%${escapeLike(word)}%`}`;
 
+/** Los nombres con duda solo los ve quien los compró, desde su inicio. */
+const shared = Prisma.sql`p.key NOT LIKE ${`%${OWN}%`}`;
+
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 
 export class PrismaProductRepository implements ProductRepository {
@@ -27,7 +31,7 @@ export class PrismaProductRepository implements ProductRepository {
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, p.key FROM "Product" p
       JOIN "TicketItem" i ON i."productId" = p.id
-      WHERE NOT i."needsReview"
+      WHERE NOT i."needsReview" AND ${shared}
       GROUP BY p.id
       ORDER BY count(DISTINCT i."ticketId") DESC, p.name, p.key
       LIMIT ${limit}`;
@@ -42,7 +46,7 @@ export class PrismaProductRepository implements ProductRepository {
     );
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, p.key FROM "Product" p
-      WHERE ${words} AND EXISTS (
+      WHERE ${words} AND ${shared} AND EXISTS (
         SELECT 1 FROM "TicketItem" i WHERE i."productId" = p.id AND NOT i."needsReview")
       ORDER BY (translate(upper(p.name), 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNAEIOUUN')
           LIKE ${`${escapeLike(terms.prefix)}%`}) DESC,
@@ -98,7 +102,7 @@ export class PrismaProductRepository implements ProductRepository {
     return this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, p.key FROM "Product" p
       JOIN "TicketItem" i ON i."productId" = p.id
-      WHERE NOT i."needsReview"
+      WHERE NOT i."needsReview" AND ${shared}
       GROUP BY p.id
       ORDER BY count(DISTINCT i."ticketId") DESC, p.name, p.key`;
   }
@@ -112,7 +116,7 @@ export class PrismaProductRepository implements ProductRepository {
     // El OR usa el índice de trigramas; la suma exige dos coincidencias.
     return this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, p.key FROM "Product" p
-      WHERE p.id <> ${id} AND (${Prisma.join(found, ' OR ')}) AND ${score} >= 2 AND EXISTS (
+      WHERE p.id <> ${id} AND ${shared} AND (${Prisma.join(found, ' OR ')}) AND ${score} >= 2 AND EXISTS (
         SELECT 1 FROM "TicketItem" i JOIN "Ticket" t ON t.id = i."ticketId"
         WHERE i."productId" = p.id AND ${comparable})
       ORDER BY ${score} DESC, length(p.key), p.key

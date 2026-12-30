@@ -690,6 +690,46 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     ]);
   });
 
+  it('sin tamaño y con varias presentaciones no se une ni se publica, pero sigue siendo de quien lo compró', async () => {
+    const me = newToken();
+    const vague = 'MERMELADA MCCORMICK';
+    // Llegó antes que las presentaciones: todavía no había duda.
+    await post(newToken(), ticket('Ley', [item(vague, 40)]));
+    await post(newToken(), ticket('Ley', [item(`${vague} 270G`, 42), item(`${vague} 350G`, 51)]));
+    await post(me, ticket('Ley', [item(vague, 51)]));
+    await post(me, ticket('Ley', [item(vague, 52)]));
+    await post(me, ticket('Soriana', [item(vague, 41)]));
+
+    expect((await find('mermelada')).map((p) => p.name).sort()).toEqual([
+      vague,
+      `${vague} 270G`,
+      `${vague} 350G`,
+    ]);
+    const mine = (await get('/home', me)).body.data.mostBought;
+    expect(mine.map((p: { store: string; price: number }) => [p.store, p.price])).toEqual([
+      ['Ley', 52],
+      ['Soriana', 41],
+    ]);
+    expect((await detail(mine[0].productId)).prices).toHaveLength(1);
+
+    // Reagrupar también separa lo que se unió antes de saberlo.
+    await regroupProducts(prisma);
+    expect((await find('mermelada')).map((p) => p.name).sort()).toEqual([
+      `${vague} 270G`,
+      `${vague} 350G`,
+    ]);
+    expect(await prisma.ticketItem.count({ where: { name: vague, productId: null } })).toBe(0);
+    expect(await regroupProducts(prisma)).toMatchObject({ moved: 0, renamed: 0, created: 0 });
+  });
+
+  it('un cargo o un dato personal se guarda en el ticket, pero no como producto', async () => {
+    const me = newToken();
+    const names = ['RECARGA TELCEL', 'BOLSA ECOLOGICA', 'CLIENTE MARIA FICTICIA'];
+    await post(me, ticket('Ley', [...names.map((name) => item(name, 10)), item('PAN', 20)]));
+    expect((await prisma.product.findMany()).map((p) => p.name)).toEqual(['PAN']);
+    expect((await get('/tickets', me)).body.data[0].items).toHaveLength(4);
+  });
+
   it('frena demasiados envíos desde la misma IP', async () => {
     let status = 0;
     for (let i = 0; i < 31 && status !== 429; i += 1) status = (await post(null, {})).status;

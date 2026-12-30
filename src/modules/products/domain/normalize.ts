@@ -9,8 +9,10 @@ import {
   MILK_BRANDS,
   MILK_TYPES,
   NOT_PRODUCT,
+  NOT_PRODUCT_LIKE,
   PACKAGING,
   PHRASES,
+  SODAS,
   SYNONYMS,
   VARIETIES,
 } from './abbreviations.js';
@@ -36,11 +38,16 @@ const UNITS: [RegExp, string, number][] = [
 const MEASURE =
   /(?<![\d./])(\d+(?:\.\d+)?)(?:\/([2-9])(?!\d))?\s*(KILOS|KILO|KGS|KG|GRAMOS|GRS|GR|G|LITROS|LITRO|LTOS|LTO|LTS|LT|L|ML)(?![A-Z0-9])/g;
 
+const PACK =
+  /(?<![\d./])(\d{1,2}) ?(?:(?:X|PK|PACK) ?(?=\d)|\/(?=\d\d))(?=\d+(?:\.\d+)? ?(?:KGS?|GRS?|G|LTS?|L|ML)(?![A-Z0-9]))/g;
+
 export const isMeasure = (word: string) => /\d(G|ML)$/.test(word);
 
 /** Texto de relleno, cuentas del ticket y teléfonos: no identifican a ningún producto. */
 const isNoise = (text: string) =>
-  !/[A-Z]/.test(text) || NOT_PRODUCT.has(text) || /^(TEL|CEL|TELEFONO) [\d ]{7,}$/.test(text);
+  !/[A-Z]/.test(text) ||
+  NOT_PRODUCT.has(text) ||
+  NOT_PRODUCT_LIKE.some((pattern) => pattern.test(text));
 
 /** Mayúsculas, sin acentos ni símbolos, y con las medidas en una sola unidad. */
 function clean(name: string): string {
@@ -50,12 +57,16 @@ function clean(name: string): string {
       .replace(/(^|\s)1\/(?=\d{2}|\d+[.,]\d|1(?!\d)|[5-9] ?(?:LITROS?|LTS?|L)\b)/g, '$1')
       .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
       .replace(/(\d),(?=\d)/g, '$1.')
+      // "6X355ML", "6PK 355ML" y "6/355ML": seis piezas de 355 ml.
+      .replace(PACK, '$1PZ ')
       .replace(MEASURE, (_, amount: string, divisor: string | undefined, unit: string) => {
         const [, base, factor] = UNITS.find(([pattern]) => pattern.test(unit))!;
         const value = (Number(amount) / Number(divisor ?? 1)) * factor;
         return `${Math.round(value * 1000) / 1000}${base}`;
       })
       .replace(/[^A-Z0-9%./]|(?<!\d)[./]|[./](?!\d)/g, ' ')
+      // La dosis de una medicina no es su presentación.
+      .replace(/(\d) MG(?![A-Z0-9])/g, '$1MG')
       .replace(/(\d)\s*(?:PIEZAS|PIEZA|PZAS|PZA|PZS|PZ)(?![A-Z0-9])/g, '$1PZ')
       .replace(/\s+/g, ' ')
       .trim()
@@ -92,6 +103,10 @@ function complete(words: string[]): string[] {
   const only = (...allowed: string[]) =>
     words.every((word) => allowed.includes(word) || isSize(word));
   const measured = words.some(isMeasure);
+  // Unas cajas escriben la clase y otras no: con la marca y algo más, no agrega nada.
+  if (has('REFRESCO') && words.some((word) => SODAS.includes(word)))
+    return complete(words.filter((word) => word !== 'REFRESCO'));
+  if (has('BOTANA') && words.length > 2) return words.filter((word) => word !== 'BOTANA');
 
   if (has('COCA') && only('COCA', 'COLA')) return [...words, 'COLA'];
   if (has('NUTRIOLI') && only('NUTRIOLI', 'ACEITE')) return [...words, 'ACEITE'];
@@ -120,7 +135,10 @@ export function productKey(name: string, quantity?: number): string | null {
   const text = clean(name);
   // Con letras perdidas («LIM\ufffdN») no se sabe qué es: ni se compara ni se publica.
   if (isNoise(text) || name.includes('\ufffd')) return null;
-  const words = complete(text.split(' ').map(canonicalWord).filter(useful));
+  const all = complete(text.split(' ').map(canonicalWord).filter(useful));
+  // "BROCOLI KG": el precio es por kilo.
+  const words = all.length > 1 ? all.filter((word) => !/^(KG|KILO)$/.test(word)) : all;
+  const perKilo = words.length < all.length && !words.some(isMeasure);
   if (!words.some((word) => /[A-Z0-9]/.test(word))) return text;
 
   // "SIN AZUCAR" y "CON LECHE" viajan juntas: al ordenar no pueden cambiar de dueño.
@@ -130,7 +148,7 @@ export function productKey(name: string, quantity?: number): string | null {
     units.push(binds ? `${words[i]} ${words[(i += 1)]}` : words[i]!);
   }
   if (isMilk(words)) units.push('LECHE');
-  if (quantity !== undefined && soldByKilo(words, quantity)) units.push(KILO);
+  if (perKilo || (quantity !== undefined && soldByKilo(words, quantity))) units.push(KILO);
   const unique = [...new Set(units)];
   const kinds = unique.filter((unit) => KINDS.has(unit)).join(' ');
   const rest = unique.filter((unit) => !KINDS.has(unit));
@@ -169,7 +187,9 @@ export function searchTerms(query: string): SearchTerms | null {
 const plainStore = (name: string) =>
   plain(tidy(name))
     .replace(/[^A-Z0-9]+/g, ' ')
-    .trim();
+    .trim()
+    // La razón social, aunque venga cortada: "SA DE CV", "SAPI DE", "S DE RL DE CV".
+    .replace(/(?<=\S) (S ?A( ?B)?( ?P ?I)?|S DE R ?L) DE( C ?V?)?$/, '');
 
 const chainOf = (name: string) => {
   const written = plainStore(name);

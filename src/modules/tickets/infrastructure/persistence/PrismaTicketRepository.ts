@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { ambiguous, lacksSize, longestWords, ownKey } from '@/modules/products/domain/size.js';
 import { tidy } from '@/modules/products/domain/tidy.js';
 import type { TicketRepository } from '../../application/ports/TicketRepository.js';
 import type { NewTicket } from '../../domain/ticket.js';
@@ -41,8 +42,24 @@ export class PrismaTicketRepository implements TicketRepository {
     }));
   }
 
+  /** Sin tamaño escrito y con varias presentaciones conocidas, no se sabe cuál es. */
+  private async isAmbiguous(tx: Prisma.TransactionClient, name: string, key: string) {
+    if (!lacksSize(key)) return false;
+    const known = await tx.product.findMany({
+      where: { OR: longestWords(key).map((word) => ({ key: { contains: word } })) },
+      select: { key: true },
+      take: 500,
+    });
+    const sized = known.filter((product) => !lacksSize(product.key));
+    return ambiguous(
+      name,
+      key,
+      sized.map((product) => product.key.split(' ')),
+    );
+  }
+
   save(tokenHash: string, ticket: NewTicket) {
-    const { items, purchasedAt, day, ...data } = ticket;
+    const { items: read, purchasedAt, day, ...data } = ticket;
     return this.prisma.$transaction(async (tx) => {
       // skipDuplicates es ON CONFLICT DO NOTHING: dos envíos a la vez no fallan ni duplican.
       await tx.device.createMany({ data: { tokenHash }, skipDuplicates: true });
@@ -69,6 +86,11 @@ export class PrismaTicketRepository implements TicketRepository {
         return { id: existing.id, created: false };
       }
 
+      const items: typeof read = [];
+      for (const item of read) {
+        const doubt = item.key && (await this.isAmbiguous(tx, item.name, item.key));
+        items.push(doubt ? { ...item, key: ownKey(item.key!, tokenHash, ticket.storeKey) } : item);
+      }
       const names = new Map<string, string>();
       for (const item of items) {
         if (item.key && !names.has(item.key)) names.set(item.key, tidy(item.name));

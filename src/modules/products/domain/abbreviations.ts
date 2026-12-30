@@ -33,6 +33,20 @@ const EXPANSIONS: [string, string][] = [
   ['PZA PZAS PZS', 'PZ'],
   ['HVO HVOS', 'HUEVO'],
   ['HIG', 'HIGIENICO'],
+  ['LIQ', 'LIQUIDO'],
+  ['PVO POLV', 'POLVO'],
+  ['ACOND', 'ACONDICIONADOR'],
+  ['CZA', 'CERVEZA'],
+  ['LIMP', 'LIMPIADOR'],
+  ['MZNA MANZ', 'MANZANA'],
+  ['NJA', 'NARANJA'],
+  ['NAT', 'NATURAL'],
+  ['VEG', 'VEGETAL'],
+  ['DENT', 'DENTAL'],
+  ['FRIJ', 'FRIJOL'],
+  ['HNA', 'HARINA'],
+  ['JBN', 'JABON'],
+  ['DESL', 'DESLACTOSADA'],
 ];
 
 export const ABBREVIATIONS = new Map(
@@ -42,6 +56,10 @@ export const ABBREVIATIONS = new Map(
 /** Abreviaturas que solo se entienden junto a otra palabra. En mayúsculas y sin acentos. */
 export const PHRASES: [RegExp, string][] = [
   [/\bPAP HIG\b/, 'PAPEL HIGIENICO'],
+  // Al principio dicen la clase; en medio, REF también es "refritos".
+  [/^REF(?= )/, 'REFRESCO'],
+  [/^SH(?= )/, 'SHAMPOO'],
+  [/\bCAFE SOL\b/, 'CAFE SOLUBLE'],
   [/\bPAPEL (?:DE )?BANO\b/, 'PAPEL HIGIENICO'],
   [/(\bPAPEL HIG.*\s\d+) ?R\b/, '$1 ROLLOS'],
   [/\bATUN DOL\b/, 'ATUN DOLORES'],
@@ -87,10 +105,15 @@ export const MILK_TYPES = new Set([
 export const CHAINS: [RegExp, string][] = [
   [/^(WAL ?MART|WLAMART|WALMRT)( SUPER ?CENTER| EXPRESS)?$/, 'Walmart'],
   [/^(MI )?(BODEGA )?AURR?ERR?A( EXPRESS)?$/, 'Bodega Aurrera'],
-  [/^(HIPER )?SORIANA( HIPER| SUPER| MERCADO| EXPRESS)?$/, 'Soriana'],
+  [/^NUEVA WAL ?MART( DE MEXICO)?$/, 'Walmart'],
+  [/^(HIPER |MERCADO |TIENDAS )?SORIANA( HIPER| SUPER| MERCADO| EXPRESS)?$/, 'Soriana'],
   [/^(CASA |SUPER )?LEY( EXPRESS)?$/, 'Ley'],
-  [/^CHEDRAUI( SELECTO)?$/, 'Chedraui'],
-  [/^OXXO$/, 'Oxxo'],
+  [/^(SUPER |TIENDAS )?CHEDRAUI( SELECTO)?$/, 'Chedraui'],
+  [/^(CADENA COMERCIAL )?OXXO$/, 'Oxxo'],
+  [/^(SUPER )?FARMACIAS? GUADALAJARA$/, 'Farmacias Guadalajara'],
+  [/^FARMACIAS? DEL AHORRO$/, 'Farmacias del Ahorro'],
+  [/^FARMACIAS? (DE )?SIMILARES$/, 'Farmacias Similares'],
+  [/^FARMACIAS? BENAVIDES$/, 'Farmacias Benavides'],
 ];
 
 /** Renglones del ticket que no son productos. Solo el nombre completo: «Colgate Total» sí lo es. */
@@ -118,6 +141,19 @@ export const NOT_PRODUCT = new Set([
   'ASDF',
 ]);
 
+/** Cargos, pagos, datos de la compra y de la persona. Se comparan con el nombre ya limpio. */
+export const NOT_PRODUCT_LIKE = [
+  /^(RECARGA|TIEMPO AIRE|COMISION|CARGO (POR|DE)|DONATIVO|REDONDEO|PROPINA|DEPOSITO|PAGO|CUPON)\b/,
+  /^(CANCELAD[OA]|CANCELACION|DEVOLUCION|SUB ?TOTAL|ABONO|FOLIO|SALDO|MONEDERO|PUNTOS|VALES)\b/,
+  /^((IMPORTE|DEPOSITO) (POR |DE )?ENVASE|ENVASE( RETORNABLE)?$)/,
+  /^BOLSA (DE )?(ECOLOGICA|REUTILIZABLE|CAMISETA|MANDADO|BIODEGRADABLE|COMPOSTABLE)$/,
+  /^(CLIENTE|SOCIO|MEMBRESIA|CAJER[OA]|(LE )?ATENDIO|RFC|TEL|CEL|TELEFONO)\b/,
+  /^(VARIOS|ARTICULOS? VARIOS?|(DEPTO|DEPARTAMENTO)( \d+)?|X{3,})$/,
+  // RFC de una persona, donde sea que venga.
+  /(?<![A-Z])[A-Z]{4}\d{6}[A-Z0-9]{3}(?![A-Z0-9])/,
+  /\b(PINCHE|CULER[OA]|PENDEJ[OA]|PUT[OA]|CHINGAD[OA]|VERGA|MIERDA)S?\b/,
+];
+
 /** Lo que en México se vende por kilo aunque el ticket diga «1». Aguacate o lechuga no: van por pieza. */
 export const BY_KILO = new Set(
   (
@@ -136,10 +172,11 @@ export const VARIETIES = new Set(
 export const VARIANTS = ['LIGHT', 'ZERO', 'DIET', 'SIN', 'DESCAFEINADO'];
 
 /** Al buscar una clase de producto también valen sus marcas: el ticket casi nunca dice «refresco». */
-const SODAS = ['COCA', 'PEPSI', 'SPRITE', 'FANTA', 'SQUIRT', 'SIDRAL', 'MIRINDA', 'JARRITO'];
+export const SODAS = ['COCA', 'PEPSI', 'SPRITE', 'FANTA', 'SQUIRT', 'SIDRAL', 'MIRINDA', 'JARRITO'];
 export const SYNONYMS = new Map([
   ['REFRESCO', SODAS],
   ['SODA', SODAS],
+  ['BOTANA', ['SABRITA', 'DORITO', 'CHEETO', 'RUFFLE', 'TAKI', 'CHIPS']],
   ['BLANQUEADOR', ['CLORO', 'CLORALEX']],
   ['LAVATRASTES', ['SALVO']],
 ]);

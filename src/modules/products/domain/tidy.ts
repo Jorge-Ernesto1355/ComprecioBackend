@@ -39,6 +39,11 @@ export function tidy(text: string): string {
     .replace(INVISIBLE, '')
     .replace(/<\/?[a-z][^>]*>/gi, ' ')
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name]!)
+    // Códigos de barras, tarjetas y teléfonos: nadie más tiene que verlos.
+    .replace(
+      /(?<![\p{L}\d.,/])(\d{8,}|\d{4}([ -]\d{4}){3}|\d{3}[ -]\d{3}[ -]\d{4})(?![\p{L}\d])/gu,
+      ' ',
+    )
     .replace(/\s+/g, ' ')
     .trim();
   // Si solo había etiquetas, es mejor mostrar lo escrito que nada.

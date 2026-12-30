@@ -3,11 +3,14 @@ import { isMeasure } from './normalize.js';
 
 const LINKS = new Set(['CON', 'SIN']);
 
+/** Un paquete de 6 de 355 ml no es una pieza de 355 ml. */
+const isSize = (word: string) => isMeasure(word) || /^\d+PZ$/.test(word);
+
 const split = (key: string) => {
   const words = key.split(' ');
   return {
-    words: words.filter((word) => !isMeasure(word)),
-    measure: words.filter(isMeasure).sort().join(' '),
+    words: words.filter((word) => !isSize(word)),
+    measure: words.filter(isSize).sort().join(' '),
   };
 };
 

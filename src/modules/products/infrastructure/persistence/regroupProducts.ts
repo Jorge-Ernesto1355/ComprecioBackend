@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { productKey, storeKey } from '../../domain/normalize.js';
+import { ambiguous, lacksSize, ownKey } from '../../domain/size.js';
 import { tidy } from '../../domain/tidy.js';
 
 /**
@@ -15,7 +16,14 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
       if (!dryRun) await tx.$executeRaw`LOCK TABLE "Product" IN SHARE ROW EXCLUSIVE MODE`;
       const items = await tx.ticketItem.findMany({
         where: { name: { not: null } },
-        select: { id: true, name: true, quantity: true, productId: true, needsReview: true },
+        select: {
+          id: true,
+          name: true,
+          quantity: true,
+          productId: true,
+          needsReview: true,
+          ticket: { select: { storeName: true, device: { select: { tokenHash: true } } } },
+        },
         orderBy: [{ needsReview: 'asc' }, { id: 'asc' }],
       });
       const products = await tx.product.findMany({ select: { id: true, key: true, name: true } });
@@ -32,6 +40,11 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
         if (group) group.push(item);
         else groups.set(key, [item]);
       }
+
+      splitAmbiguous(
+        groups,
+        (item) => [item.ticket.device.tokenHash, storeKey(item.ticket.storeName)] as const,
+      );
 
       const byKey = new Map(products.map((product) => [product.key, product]));
       const byId = new Map(products.map((product) => [product.id, product]));
@@ -117,6 +130,38 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
     },
     { timeout: 600_000, maxWait: 10_000 },
   );
+}
+
+/** Los nombres sin tamaño que pueden ser varias presentaciones pasan a claves propias. */
+function splitAmbiguous<Item extends { name: string | null }>(
+  groups: Map<string, Item[]>,
+  ownerOf: (item: Item) => readonly [tokenHash: string, storeKey: string | null],
+) {
+  // Por el principio de cada palabra: así también se encuentra la que venía cortada.
+  const byStart = new Map<string, Set<string[]>>();
+  for (const key of groups.keys()) {
+    if (lacksSize(key)) continue;
+    const words = key.split(' ');
+    for (const word of words) {
+      const start = word.slice(0, 3);
+      if (!byStart.has(start)) byStart.set(start, new Set());
+      byStart.get(start)!.add(words);
+    }
+  }
+  for (const [key, items] of [...groups]) {
+    const lists = key
+      .split(' ')
+      .map((word) => byStart.get(word.slice(0, 3)) ?? new Set<string[]>());
+    const fewest = lists.sort((a, b) => a.size - b.size).find((list) => list.size > 0) ?? [];
+    if (!ambiguous(items[0]!.name!, key, fewest)) continue;
+    groups.delete(key);
+    for (const item of items) {
+      const own = ownKey(key, ...ownerOf(item));
+      const group = groups.get(own);
+      if (group) group.push(item);
+      else groups.set(own, [item]);
+    }
+  }
 }
 
 interface Merge {
