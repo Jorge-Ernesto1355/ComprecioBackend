@@ -147,13 +147,14 @@ export class PrismaHomeRepository implements HomeRepository {
         FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
         WHERE ${mine(tokenHash)} AND t."storeKey" IS NOT NULL
       ),
-      -- Cuadra con lo impreso y moderación no le ocultó nada.
+      -- Cuadra con lo impreso y moderación no le ocultó nada. El mismo ticket subido dos veces es uno.
       verified AS (
-        SELECT m.* FROM mine m JOIN "TicketItem" i ON i."ticketId" = m.id
+        SELECT DISTINCT ON (m."storeKey", m.day, m.total) m.* FROM mine m JOIN "TicketItem" i ON i."ticketId" = m.id
         WHERE m.total > 0
         GROUP BY m.id, m."storeKey", m.day, m.total, m."cityKey", m."createdAt"
         HAVING abs(sum(i.total) - m.total) <= 0.01
           AND bool_and(i."hiddenBy" IS NULL AND NOT i."needsReview")
+        ORDER BY m."storeKey", m.day, m.total, m."createdAt"
       ),
       prices AS (
         SELECT DISTINCT i."productId", t."storeKey", t."cityKey", i."unitPrice", t.day
@@ -161,8 +162,7 @@ export class PrismaHomeRepository implements HomeRepository {
         WHERE i."productId" IS NOT NULL AND i."unitPrice" > 0
       )
       SELECT
-        -- El mismo ticket subido dos veces cuenta una.
-        (SELECT count(DISTINCT ("storeKey", day, total))::int FROM verified) AS verified,
+        (SELECT count(*)::int FROM verified) AS verified,
         (SELECT count(DISTINCT (p."productId", p."storeKey"))::int FROM prices p
           WHERE EXISTS (
             SELECT 1 FROM "TicketItem" i

@@ -1357,8 +1357,9 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     expect(await have()).toEqual([0, 0, 0, 0, 0]);
 
     await post(me, good(30));
-    // El mismo ticket otra vez cuenta una.
+    // El mismo ticket otra vez cuenta una, aunque le cambien un producto.
     await post(me, good(30));
+    await post(me, { ...good(30), items: [item('FRIJOL VERDE VALLE 1KG', 30)] });
     expect(await have()).toEqual([1, 1, 1, 0, 1]);
     expect(await mine()).toMatchObject({ weeks: 1 });
 
