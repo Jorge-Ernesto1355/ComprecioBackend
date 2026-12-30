@@ -1,10 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '@/shared/errors/app-error.js';
+import type { CheckTicket } from '../../application/useCases/CheckTicket.js';
 import type { DeleteTicket } from '../../application/useCases/DeleteTicket.js';
 import type { GetHome } from '../../application/useCases/GetHome.js';
 import type { ListTickets } from '../../application/useCases/ListTickets.js';
 import type { SaveTicket } from '../../application/useCases/SaveTicket.js';
-import { clientIdSchema, monthQuerySchema, saveTicketSchema } from './tickets.schemas.js';
+import {
+  checkSchema,
+  clientIdSchema,
+  monthQuerySchema,
+  saveTicketSchema,
+} from './tickets.schemas.js';
 
 export class TicketsController {
   constructor(
@@ -12,7 +18,19 @@ export class TicketsController {
     private readonly getHome: GetHome,
     private readonly deleteTicket: DeleteTicket,
     private readonly listTickets: ListTickets,
+    private readonly checkTicket: CheckTicket,
   ) {}
+
+  check = (request: Request, response: Response, next: NextFunction): void => {
+    const body = checkSchema.safeParse(request.body);
+    if (!body.success) {
+      return next(new AppError('El ticket no es válido', 400, 'INVALID_TICKET'));
+    }
+    this.checkTicket
+      .execute(body.data.items)
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
 
   remove = (request: Request, response: Response, next: NextFunction): void => {
     const clientId = clientIdSchema.safeParse(request.params.clientId);

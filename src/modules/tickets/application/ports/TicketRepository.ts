@@ -7,4 +7,8 @@ export interface TicketRepository {
   remove(tokenHash: string, clientId: string): Promise<boolean>;
   /** Los tickets de ese teléfono, del primero guardado al último. */
   list(tokenHash: string): Promise<StoredTicket[]>;
+  /** Pares de renglones seguidos que parecen tener el precio cambiado entre sí. */
+  swaps(
+    items: { name: string; quantity: number; unitPrice: number; total: number }[],
+  ): Promise<[number, number][]>;
 }

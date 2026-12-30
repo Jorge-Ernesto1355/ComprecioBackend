@@ -65,7 +65,7 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
 
   // Un servidor por prueba: el límite por IP de una no frena a la siguiente.
   beforeEach(async () => {
-    await prisma.$executeRaw`TRUNCATE "Device", "Product" CASCADE`;
+    await prisma.$executeRaw`TRUNCATE "Device", "Product", "Account", "ModerationAction" CASCADE`;
     server = createApp(parseEnv({ DATABASE_URL: url }), prisma).listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   });
@@ -117,7 +117,7 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
       { ...ticket('A', []), totalMatches: true },
       ticket('A', [item('x'.repeat(121), 1)]),
       ticket('A', [item('X', -1)]),
-      ticket('A', Array(201).fill(item('X', 1))),
+      ticket('A', Array(1001).fill(item('X', 1))),
       ticket('A', [], { date: '2026-02-30' }),
     ];
     for (const body of bad) {
@@ -127,7 +127,7 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
       });
     }
     expect((await post(token, '{')).status).toBe(400);
-    expect((await post(token, `"${'a'.repeat(200_000)}"`)).status).toBe(413);
+    expect((await post(token, `"${'a'.repeat(600_000)}"`)).status).toBe(413);
     expect(await prisma.ticket.count()).toBe(0);
   });
 
@@ -773,9 +773,305 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     // Una oferta sí puede alejarse: trae su precio normal.
     await say(10.5, 0, { regularPrice: 21 });
     expect(await price()).toMatchObject({ price: 10.5, offer: true });
-    // Si los demás lo confirman, el precio nuevo gana.
-    for (let i = 0; i < 3; i += 1) await say(38.5);
+    // El mismo día no basta con ser más: podrían haberse puesto de acuerdo.
+    for (let i = 0; i < 7; i += 1) await say(38.5);
+    expect((await price()).price).not.toBeGreaterThan(21);
+    // Si el doble de personas lo confirma en días distintos, el precio nuevo gana.
+    await spread(38, 3);
     expect([38, 38.5]).toContain((await price()).price);
+  });
+
+  /** Reparte la llegada de los tickets con ese precio (o más) entre varios días. */
+  const spread = async (from: number, days: number) => {
+    const found = await prisma.ticket.findMany({
+      where: { items: { some: { unitPrice: { gte: from } } } },
+      select: { id: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const [i, { id, createdAt }] of found.entries()) {
+      await prisma.ticket.update({
+        where: { id },
+        data: { createdAt: new Date(createdAt.getTime() + (i % days) * 86_400_000) },
+      });
+    }
+  };
+
+  it('cinco cuentas de acuerdo no le ganan a tres honestas', async () => {
+    const say = (price: number, days: number) =>
+      post(
+        newToken(),
+        ticket('Ley', [item('ARROZ SOS 900G', price)], {
+          date: addDays(today, -days),
+          total: price * 10,
+        }),
+      );
+    const best = async () => (await get('/products/search?q=arroz')).body.data[0].best?.price;
+    for (const p of [20, 21, 20.5]) await say(p, 3);
+    for (const p of [200, 201, 202, 203, 204]) await say(p, 0);
+    expect(await best()).toBeLessThan(25);
+    // Ni aunque repartan sus envíos en tres días: hace falta el doble de personas.
+    await spread(200, 3);
+    expect(await best()).toBeLessThan(25);
+    for (const p of [205, 206]) await say(p, 0);
+    await spread(200, 3);
+    expect(await best()).toBeGreaterThan(200);
+  });
+
+  it('dos precios cambiados de lugar avisan y no se comparan', async () => {
+    const [milk, rice] = ['LECHE LALA 1L', 'ARROZ SOS 900G'];
+    for (const shift of [0, 1]) {
+      await post(newToken(), ticket('Soriana', [item(milk, 28 + shift), item(rice, 40 + shift)]));
+    }
+    const swapped = [item('ATUN TUNY 130G', 20), item(milk, 40), item(rice, 28)];
+    const check = (items: { name: string; quantity: number; unitPrice: number; total: number }[]) =>
+      call('POST', '/tickets/check', newToken(), {
+        items: items.map(({ name, quantity, unitPrice, total }) => ({
+          name,
+          quantity,
+          unitPrice,
+          total,
+        })),
+      });
+    expect((await check(swapped)).body.data.swaps).toEqual([[1, 2]]);
+    expect((await check([item(milk, 29), item(rice, 38)])).body.data.swaps).toEqual([]);
+    // Los dos caros: subieron, no se cambiaron.
+    expect((await check([item(milk, 40), item(rice, 57)])).body.data.swaps).toEqual([]);
+    expect((await call('POST', '/tickets/check', null, { items: [] })).status).toBe(401);
+    const token = newToken();
+    await post(token, ticket('Ley', swapped));
+    const saved = (await get('/tickets', token)).body.data[0].items;
+    expect(saved.map((i: { needsReview: boolean }) => i.needsReview)).toEqual([false, true, true]);
+    expect(saved[1].unitPrice).toBe(40);
+  });
+
+  it('acepta un ticket de 1,000 renglones y rechaza uno mayor', async () => {
+    const items = (n: number) =>
+      Array.from({ length: n }, (_, i) => item(`GALLETA MARCA${i} SABOR VAINILLA 170G`, 10));
+    const token = newToken();
+    expect((await post(token, ticket('Ley', items(1000)))).status).toBe(201);
+    expect((await get('/tickets', token)).body.data[0].items).toHaveLength(1000);
+    expect((await post(token, ticket('Ley', items(1001)))).status).toBe(400);
+  }, 20_000);
+
+  const call = async (method: string, path: string, token: string | null, body?: unknown) => {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+        ...(token && { 'x-device-token': token }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  const password = 'clave-de-prueba';
+  const signUp = async (username: string, role?: 'MODERATOR' | 'ADMIN') => {
+    const token = newToken();
+    const { status, body } = await call('POST', '/account', token, { username, password });
+    expect(status).toBe(201);
+    if (role) await prisma.account.update({ where: { username }, data: { role } });
+    return { token, recoveryCode: body.data.recoveryCode as string };
+  };
+
+  it('una cuenta junta los tickets de varios teléfonos', async () => {
+    const { token } = await signUp('ana_1');
+    await post(token, ticket('Ley', [item('LECHE LALA 1L', 28)], { total: 28 }));
+    const other = newToken();
+    const mine = ticket('Ley', [item('ARROZ SOS 900G', 40)], { total: 40 });
+    await post(other, mine);
+    const signIn = (user: string, secret: string, phone = other) =>
+      call('POST', '/account/session', phone, { username: user, password: secret });
+    expect((await signIn('ana_1', 'otra-clave')).status).toBe(401);
+    expect((await signIn('nadie', password)).body.error.code).toBe('WRONG_CREDENTIALS');
+    expect((await signIn(' ANA_1 ', password)).status).toBe(200);
+    for (const phone of [token, other]) {
+      expect((await get('/tickets', phone)).body.data).toHaveLength(2);
+      expect((await get('/home', phone)).body.data.month).toMatchObject({ spent: 68, tickets: 2 });
+    }
+    // El ticket que ya está en la cuenta no se duplica desde el otro teléfono.
+    expect((await post(token, mine)).status).toBe(200);
+    expect(await prisma.ticket.count()).toBe(2);
+    const profile = (await get('/account', other)).body.data;
+    expect(profile).toMatchObject({ username: 'ana_1', role: 'USER', tickets: 2, devices: 2 });
+    expect(JSON.stringify(profile)).not.toMatch(/hash|token/i);
+    const stored = await prisma.account.findFirstOrThrow();
+    expect(stored.passwordHash).not.toContain(password);
+    // Al salir, ese teléfono ya no ve nada, y la cuenta conserva todo.
+    expect((await call('DELETE', '/account/session', other)).status).toBe(200);
+    expect((await get('/tickets', other)).body.data).toEqual([]);
+    expect((await get('/account', other)).body.data).toBeNull();
+    expect((await get('/tickets', token)).body.data).toHaveLength(2);
+  });
+
+  it('una persona con dos teléfonos es un solo voto', async () => {
+    const { token } = await signUp('ana_1');
+    const other = newToken();
+    await call('POST', '/account/session', other, { username: 'ana_1', password });
+    await post(token, ticket('Ley', [item('ARROZ SOS 900G', 200)], { total: 1 }));
+    await post(other, ticket('Ley', [item('ARROZ SOS 900G', 210)], { total: 2 }));
+    await post(newToken(), ticket('Ley', [item('ARROZ SOS 900G', 40)], { total: 3 }));
+    // Dos votos muy distintos: no se sabe cuál está mal.
+    expect((await get('/products/search?q=arroz')).body.data[0].best).toBeNull();
+  });
+
+  it('el código recupera la cuenta una vez y saca a los demás teléfonos', async () => {
+    const { token, recoveryCode } = await signUp('ana_1');
+    await post(token, ticket('Ley', [item('LECHE LALA 1L', 28)]));
+    const phone = newToken();
+    const recover = (code: string, next = 'clave-nueva-1', from = phone) =>
+      call('POST', '/account/recover', from, { username: 'ana_1', code, password: next });
+    expect((await recover('AAAAA-AAAAA-AAAAA-AAAAA')).status).toBe(401);
+    const done = await recover(recoveryCode.toLowerCase().replaceAll('-', ' '));
+    expect(done.status).toBe(200);
+    expect(done.body.data.recoveryCode).not.toBe(recoveryCode);
+    expect((await get('/tickets', phone)).body.data).toHaveLength(1);
+    expect((await get('/tickets', token)).body.data).toEqual([]);
+    expect((await recover(recoveryCode, 'clave-nueva-2', newToken())).status).toBe(401);
+    const old = { username: 'ana_1', password };
+    expect((await call('POST', '/account/session', newToken(), old)).status).toBe(401);
+  });
+
+  it('cambiar la contraseña y borrar la cuenta piden la actual', async () => {
+    const { token } = await signUp('ana_1');
+    await post(token, ticket('Ley', [item('LECHE LALA 1L', 28)]));
+    const change = (current: string) =>
+      call('POST', '/account/password', token, { current, next: 'clave-nueva-1' });
+    expect((await change('mala')).status).toBe(401);
+    expect((await change(password)).status).toBe(200);
+    expect((await call('POST', '/account/remove', token, { password })).status).toBe(401);
+    expect(await prisma.account.count()).toBe(1);
+    const right = { password: 'clave-nueva-1' };
+    expect((await call('POST', '/account/remove', token, right)).status).toBe(200);
+    expect(await prisma.account.count()).toBe(0);
+    expect(await prisma.ticket.count()).toBe(0);
+  });
+
+  it('no deja nombres repetidos, claves débiles ni probar contraseñas sin fin', async () => {
+    await signUp('ana_1');
+    const create = (username: string, secret: string) =>
+      call('POST', '/account', newToken(), { username, password: secret });
+    expect((await create('Ana_1', password)).body.error.code).toBe('USERNAME_TAKEN');
+    expect((await create('beto', 'corta')).status).toBe(400);
+    expect((await create('beto_1234', 'BETO_1234')).status).toBe(400);
+    expect((await create('<b>beto</b>', password)).status).toBe(400);
+    const both = await Promise.all([create('caro', password), create('caro', password)]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const guess = () =>
+      call('POST', '/account/session', newToken(), { username: 'ana_1', password: 'no-es-esta' });
+    const tries = [];
+    for (let i = 0; i < 11; i += 1) tries.push((await guess()).status);
+    expect(tries).toEqual([...Array<number>(10).fill(401), 429]);
+  });
+
+  it('solo modera quien puede y con la sesión reciente', async () => {
+    const user = await signUp('usuario');
+    const moderator = await signUp('modera', 'MODERATOR');
+    const admin = await signUp('jefa', 'ADMIN');
+    const status = async (path: string, token: string | null) =>
+      (await call('GET', path, token)).status;
+    expect(await status('/moderation/reports', null)).toBe(401);
+    expect(await status('/moderation/reports', newToken())).toBe(401);
+    expect(await status('/moderation/reports', user.token)).toBe(403);
+    expect(await status('/moderation/reports', moderator.token)).toBe(200);
+    expect(await status('/moderation/accounts', moderator.token)).toBe(403);
+    expect(await status('/moderation/accounts', admin.token)).toBe(200);
+    const change = (token: string, username: string, body: object) =>
+      call('PATCH', `/moderation/accounts/${username}`, token, body);
+    expect((await change(user.token, 'usuario', { role: 'ADMIN' })).status).toBe(403);
+    expect((await change(moderator.token, 'usuario', { role: 'ADMIN' })).status).toBe(403);
+    expect((await change(admin.token, 'jefa', { role: 'USER' })).status).toBe(409);
+    expect((await change(admin.token, 'usuario', { role: 'MODERATOR' })).status).toBe(200);
+    expect(await status('/moderation/reports', user.token)).toBe(200);
+    // Una cuenta bloqueada pierde el permiso al momento y no vuelve a entrar.
+    expect((await change(admin.token, 'modera', { blocked: true })).status).toBe(200);
+    expect(await status('/moderation/reports', moderator.token)).toBe(401);
+    const again = { username: 'modera', password };
+    expect((await call('POST', '/account/session', newToken(), again)).status).toBe(403);
+    await prisma.device.updateMany({ data: { signedInAt: new Date(Date.now() - 13 * 3_600_000) } });
+    const expired = await call('GET', '/moderation/reports', admin.token);
+    expect([expired.status, expired.body.error.code]).toEqual([401, 'SESSION_EXPIRED']);
+  });
+
+  it('un reporte no quita nada; el moderador sí, y se puede deshacer', async () => {
+    const moderator = await signUp('modera', 'MODERATOR');
+    const admin = await signUp('jefa', 'ADMIN');
+    const liar = newToken();
+    await post(newToken(), ticket('Ley', [item('ARROZ SOS 900G', 40)], { total: 40 }));
+    await post(liar, ticket('Soriana', [item('ARROZ SOS 900G', 20)], { total: 20 }));
+    await post(liar, ticket('Soriana', [item('LECHE LALA 1L', 12)], { total: 12 }));
+    const find = async (q: string) => (await get(`/products/search?q=${q}`)).body.data[0];
+    const { id, best } = await find('arroz');
+    expect(best).toMatchObject({ store: 'Soriana', price: 20 });
+    const report = (token: string, price = 20) =>
+      call('POST', '/reports', token, { productId: id, store: 'Soriana', price, reason: 'precio' });
+    const reporter = newToken();
+    expect((await report(reporter)).status).toBe(200);
+    expect((await report(reporter)).status).toBe(200);
+    expect((await report(newToken())).status).toBe(200);
+    expect((await report(newToken(), 999)).status).toBe(404);
+    expect((await find('arroz')).best.price).toBe(20);
+
+    const reports = async () => (await get('/moderation/reports', moderator.token)).body.data;
+    const [first, ...rest] = await reports();
+    expect(rest).toEqual([]);
+    expect(first).toMatchObject({ store: 'Soriana', price: 20, people: 2, uploads: 1 });
+    // Ni quien modera sabe quién fue.
+    expect(JSON.stringify(first)).not.toMatch(/device|account|token/i);
+    const act = async (kind: string, token = moderator.token) =>
+      call('POST', '/moderation/actions', token, {
+        kind,
+        productId: first.productId,
+        storeKey: first.storeKey,
+        price: first.price,
+      });
+    const undo = (action: string, token = moderator.token) =>
+      call('POST', `/moderation/actions/${action}/undo`, token);
+
+    const hidden = (await act('hide-price')).body.data.id;
+    expect((await find('arroz')).best.price).toBe(40);
+    expect((await find('leche')).best.price).toBe(12);
+    expect(await reports()).toEqual([]);
+    expect((await undo(hidden)).status).toBe(200);
+    expect((await undo(hidden)).status).toBe(404);
+    expect((await find('arroz')).best.price).toBe(20);
+    expect(await reports()).toHaveLength(1);
+
+    // Silenciar alcanza lo de antes y lo que suba después, y sus tickets siguen siendo suyos.
+    expect((await act('mute-source')).status).toBe(403);
+    const muted = (await act('mute-source', admin.token)).body.data.id;
+    expect((await find('leche')).best).toBeNull();
+    await post(liar, ticket('Soriana', [item('ARROZ SOS 900G', 19)], { total: 19 }));
+    expect((await find('arroz')).best.price).toBe(40);
+    expect((await get('/tickets', liar)).body.data).toHaveLength(3);
+    expect((await undo(muted)).status).toBe(404);
+    expect((await undo(muted, admin.token)).status).toBe(200);
+    expect((await find('leche')).best.price).toBe(12);
+
+    const gone = (await act('hide-product')).body.data.id;
+    expect(await find('arroz')).toBeUndefined();
+    expect((await get(`/products/${id}/prices`)).status).toBe(404);
+    await undo(gone);
+    expect((await find('arroz')).id).toBe(id);
+    const log = (await get('/moderation/actions', moderator.token)).body.data;
+    expect(log.map((a: { kind: string; undone: boolean }) => [a.kind, a.undone])).toEqual([
+      ['hide-product', true],
+      ['mute-source', true],
+      ['hide-price', true],
+    ]);
+  });
+
+  it('bloquear una cuenta deja de contar sus precios y desbloquearla los regresa', async () => {
+    const admin = await signUp('jefa', 'ADMIN');
+    const { token } = await signUp('tramposo');
+    await post(token, ticket('Ley', [item('ARROZ SOS 900G', 12)]));
+    const best = async () => (await get('/products/search?q=arroz')).body.data[0].best;
+    const block = (blocked: boolean) =>
+      call('PATCH', '/moderation/accounts/tramposo', admin.token, { blocked });
+    await block(true);
+    expect(await best()).toBeNull();
+    await block(false);
+    expect((await best()).price).toBe(12);
   });
 
   it('una unión equivocada se puede deshacer y volver a permitir', async () => {

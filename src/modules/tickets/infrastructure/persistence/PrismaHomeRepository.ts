@@ -9,6 +9,12 @@ import {
 import type { HomeQuery, HomeRepository } from '../../application/ports/HomeRepository.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
 
+/** Los teléfonos de la misma persona: el suyo y los demás de su cuenta. `d` es Device. */
+const mine = (tokenHash: string) => Prisma.sql`d.id IN (
+  SELECT other.id FROM "Device" me
+  JOIN "Device" other ON other.id = me.id OR other."accountId" = me."accountId"
+  WHERE me."tokenHash" = ${tokenHash})`;
+
 export class PrismaHomeRepository implements HomeRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -25,7 +31,7 @@ export class PrismaHomeRepository implements HomeRepository {
           (SELECT sum(i.total) FROM "TicketItem" i WHERE i."ticketId" = t.id),
           0)), 0)::float8 AS spent, count(*)::int AS tickets
         FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
-        WHERE d."tokenHash" = ${tokenHash}
+        WHERE ${mine(tokenHash)}
           AND t.day >= ${query.start}::date AND t.day < ${query.end}::date`,
       this.prisma.$queryRaw<MonthData['items']>`
         WITH mine AS (
@@ -34,7 +40,7 @@ export class PrismaHomeRepository implements HomeRepository {
           FROM "TicketItem" i
           JOIN "Ticket" t ON t.id = i."ticketId"
           JOIN "Device" d ON d.id = t."deviceId"
-          WHERE d."tokenHash" = ${tokenHash}
+          WHERE ${mine(tokenHash)}
             AND t.day >= ${query.start}::date AND t.day < ${query.end}::date
             AND NOT i."needsReview" AND i."unitPrice" > 0
         ),
@@ -75,7 +81,7 @@ export class PrismaHomeRepository implements HomeRepository {
         to_char(max(t.day) FILTER (WHERE t.day < ${currentStart}::date), 'YYYY-MM-01')
           AS "lastMonth"
       FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
-      WHERE d."tokenHash" = ${tokenHash} AND t.day <= ${today}::date
+      WHERE ${mine(tokenHash)} AND t.day <= ${today}::date
         -- Un año mal leído ("2001") no abre décadas de meses vacíos.
         AND t.day > ${today}::date - interval '2 years'`;
     return bounds!;
@@ -89,7 +95,7 @@ export class PrismaHomeRepository implements HomeRepository {
         FROM "TicketItem" i
         JOIN "Ticket" t ON t.id = i."ticketId"
         JOIN "Device" d ON d.id = t."deviceId"
-        WHERE d."tokenHash" = ${tokenHash} AND i."productId" IS NOT NULL
+        WHERE ${mine(tokenHash)} AND i."productId" IS NOT NULL
           AND NOT i."needsReview" AND i."unitPrice" > 0
       ),
       top AS (
@@ -114,7 +120,7 @@ export class PrismaHomeRepository implements HomeRepository {
       JOIN "Ticket" t ON t.id = i."ticketId"
       JOIN "Device" d ON d.id = t."deviceId"
       JOIN "Product" p ON p.id = i."productId"
-      WHERE d."tokenHash" = ${tokenHash}
+      WHERE ${mine(tokenHash)}
       GROUP BY p.id`;
     const byId = new Map(bought.map((product) => [product.productId, product]));
     const prices = await latestPrices(this.prisma, [...byId.keys()], since);

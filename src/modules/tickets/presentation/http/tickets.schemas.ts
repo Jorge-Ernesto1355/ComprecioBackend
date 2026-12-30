@@ -24,6 +24,26 @@ const text = z
 
 export const clientIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
+/** El súper más largo que hemos visto trae unos 200; con esto cabe cualquiera. */
+export const MAX_ITEMS = 1000;
+
+export const checkSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            name: text,
+            quantity: amount.positive().max(100_000),
+            unitPrice: amount,
+            total: amount,
+          })
+          .strict(),
+      )
+      .max(MAX_ITEMS),
+  })
+  .strict();
+
 export const saveTicketSchema = z
   .object({
     clientId: clientIdSchema,
@@ -49,6 +69,6 @@ export const saveTicketSchema = z
           })
           .strict(),
       )
-      .max(200),
+      .max(MAX_ITEMS),
   })
   .strict();

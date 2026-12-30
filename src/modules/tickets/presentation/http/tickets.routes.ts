@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
-import express, { Router } from 'express';
+import express, { Router, type RequestHandler } from 'express';
 import { rateLimit } from '@/shared/config/http/rate-limiter.js';
+import { CheckTicket } from '../../application/useCases/CheckTicket.js';
 import { DeleteTicket } from '../../application/useCases/DeleteTicket.js';
 import { GetHome } from '../../application/useCases/GetHome.js';
 import { ListTickets } from '../../application/useCases/ListTickets.js';
@@ -17,19 +18,17 @@ export function ticketsRouter(prisma: PrismaClient) {
     new GetHome(new PrismaHomeRepository(prisma)),
     new DeleteTicket(tickets),
     new ListTickets(tickets),
+    new CheckTicket(tickets),
   );
   const router = Router();
-  router.post(
-    '/tickets',
-    rateLimit(30, 60_000),
-    // Sin token no se lee ni el cuerpo.
-    (request, _response, next) => {
-      hashDeviceToken(request.get('x-device-token'));
-      next();
-    },
-    express.json({ limit: '128kb' }),
-    controller.save,
-  );
+  // Sin token no se lee ni el cuerpo.
+  const known: RequestHandler = (request, _response, next) => {
+    hashDeviceToken(request.get('x-device-token'));
+    next();
+  };
+  const body = express.json({ limit: '512kb' });
+  router.post('/tickets', rateLimit(30, 60_000), known, body, controller.save);
+  router.post('/tickets/check', rateLimit(30, 60_000), known, body, controller.check);
   router.get('/tickets', rateLimit(10, 60_000), controller.list);
   router.delete('/tickets/:clientId', rateLimit(30, 60_000), controller.remove);
   router.get('/home', rateLimit(120, 60_000), controller.home);
