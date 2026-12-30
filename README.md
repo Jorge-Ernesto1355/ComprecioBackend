@@ -37,6 +37,7 @@ Las respuestas van en `{ data }` y los errores en `{ error: { statusCode, code, 
 | `GET /health`                           | Estado del servidor                                                          |
 | `POST /api/v1/tickets`                  | Guarda un ticket (`x-device-token`); repetir el mismo `clientId` no duplica  |
 | `GET /api/v1/tickets`                   | Los tickets de ese teléfono, para recuperarlos (`x-device-token`)            |
+| `POST /api/v1/tickets/check`            | Renglones con el precio cambiado de lugar; no guarda nada (`x-device-token`) |
 | `DELETE /api/v1/tickets/:id`            | Borra un ticket propio por `clientId`; repetirlo no falla (`x-device-token`) |
 | `GET /api/v1/home`                      | Mes actual, `firstMonth`, `lastMonth`, compras y precios (`x-device-token`)  |
 | `GET /api/v1/home/month?month=`         | Resumen de un mes `AAAA-MM` no futuro (`x-device-token`)                     |
@@ -45,8 +46,23 @@ Las respuestas van en `{ data }` y los errores en `{ error: { statusCode, code, 
 | `GET /api/v1/products/categories`       | Categorías que tienen productos                                              |
 | `GET /api/v1/products/categories/:slug` | Productos de una categoría                                                   |
 | `GET /api/v1/products/:id/prices`       | Último precio por tienda y hasta 5 parecidos (`similar`)                     |
+| `/api/v1/account`                       | Crear, ver, entrar, salir, recuperar, cambiar contraseña y borrar            |
+| `POST /api/v1/reports`                  | Reporta un precio (`x-device-token`)                                         |
+| `/api/v1/moderation`                    | Reportes, acciones, deshacer y cuentas; pide permiso                         |
 
 `x-device-token` son 32 bytes aleatorios en base64url que genera el teléfono.
+
+## Cuentas y moderación
+
+La cuenta es opcional y junta los tickets de varios teléfonos. No pide correo: se recupera con un código
+que se muestra una sola vez. `MODERATOR` oculta precios y productos; solo `ADMIN` ignora a una persona o
+cambia cuentas. Nada se borra: toda acción se puede deshacer. La primera cuenta administradora:
+
+```sh
+npm run accounts:rol -- tu_usuario ADMIN   # USER, MODERATOR o ADMIN
+```
+
+Un precio muy distinto del conocido espera a que lo confirme el doble de personas, en 3 días distintos.
 
 ## El mismo producto escrito distinto
 
