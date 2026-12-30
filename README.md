@@ -65,6 +65,30 @@ npm run products:regroup -- --dry-run   # solo muestra qué juntaría
 npm run products:regroup
 ```
 
+Si dos productos quedaron juntos por error, se separan (y se pueden volver a juntar):
+
+```sh
+npm run products:separar -- "COCA-COLA SIN AZUCAR 600ML"
+npm run products:separar -- "COCA-COLA SIN AZUCAR 600ML" --volver
+```
+
+## Ofertas y contenido
+
+Un renglón puede traer `promo` (`2x1`, `3x2`, `4x3`, `segundo`, `socio`, `mayoreo` o `combo`) además de
+`regularPrice`. Los precios responden `offer` y `promo`, y el producto `content` (`amount` y `unit`:
+litro, kilo o pieza) cuando el nombre dice el tamaño.
+
+Publica esta API **antes** que la web: la versión anterior rechaza `promo`.
+
+## Datos de prueba de las rondas
+
+Se cargan desde la web (`docs/rondas.md`). Solo en una base local:
+
+```sh
+npm run rondas:quitar                # cuenta lo que quitaría
+npm run rondas:quitar -- --aplicar   # lo quita; no toca otros teléfonos
+```
+
 ## Comprobaciones
 
 ```sh
