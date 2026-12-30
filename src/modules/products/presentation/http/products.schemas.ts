@@ -12,6 +12,19 @@ export const searchQuerySchema = z
 
 export const cityQuerySchema = z.object({ city: citySchema.optional() });
 
+/** `after` es el `next` de la página anterior: «usos.id». */
+export const pageQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(60).optional(),
+  after: z
+    .string()
+    .regex(/^\d{1,9}\.[\w-]{1,40}$/)
+    .transform((text) => {
+      const dot = text.indexOf('.');
+      return { uses: Number(text.slice(0, dot)), id: text.slice(dot + 1) };
+    })
+    .optional(),
+});
+
 export const storeQuerySchema = z.object({ store: z.string().trim().min(1).max(120) });
 
 export const basketSchema = z

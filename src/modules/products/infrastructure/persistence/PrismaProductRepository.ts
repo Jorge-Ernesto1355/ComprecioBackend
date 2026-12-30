@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { SearchTerms } from '../../domain/normalize.js';
-import type { ProductRepository } from '../../application/ports/ProductRepository.js';
+import type { Cursor, ProductRepository } from '../../application/ports/ProductRepository.js';
+import { OTHER } from '../../domain/categories.js';
 import { isByKilo, storeLabel } from '../../domain/normalize.js';
 import type { PriceDetail, ProductSummary, StoreHistory } from '../../domain/product.js';
 import { freshSince } from '../../domain/freshness.js';
@@ -34,6 +35,13 @@ const contains = (word: string) => Prisma.sql`p.key LIKE ${`%${escapeLike(word)}
 /** Los nombres con duda solo los ve quien los compró, desde su inicio. */
 const shared = Prisma.sql`(p.key NOT LIKE ${`%${OWN}%`} AND p."hiddenBy" IS NULL)`;
 
+/** En cuántos tickets sale cada producto. Contar así es unas 5 veces más rápido que count(DISTINCT). */
+const uses = (only = Prisma.empty) => Prisma.sql`
+  SELECT "productId", count(*)::int AS n FROM (
+    SELECT DISTINCT "productId", "ticketId" FROM "TicketItem"
+    WHERE NOT "needsReview" AND "productId" IS NOT NULL ${only}
+  ) once GROUP BY "productId"`;
+
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 
 export class PrismaProductRepository implements ProductRepository {
@@ -42,11 +50,10 @@ export class PrismaProductRepository implements ProductRepository {
   async popular(since: string, limit: number, city?: string) {
     // shortcut: cuenta toda la tabla en cada consulta; con millones de renglones, guardar el conteo.
     const rows = await this.prisma.$queryRaw<Row[]>`
-      SELECT p.id, p.name, p.key FROM "Product" p
-      JOIN "TicketItem" i ON i."productId" = p.id
-      WHERE NOT i."needsReview" AND ${shared}
-      GROUP BY p.id
-      ORDER BY count(DISTINCT i."ticketId") DESC, p.name, p.key
+      SELECT p.id, p.name, p.key FROM (${uses()}) c
+      JOIN "Product" p ON p.id = c."productId"
+      WHERE ${shared}
+      ORDER BY c.n DESC, p.name, p.key
       LIMIT ${limit}`;
     return this.withBestPrice(rows, since, city);
   }
@@ -142,14 +149,30 @@ export class PrismaProductRepository implements ProductRepository {
     return (await this.prisma.product.count({ where: { key } })) > 0;
   }
 
-  listed() {
-    // shortcut: todos los productos en memoria; con cientos de miles, guardar la categoría.
-    return this.prisma.$queryRaw<Row[]>`
-      SELECT p.id, p.name, p.key FROM "Product" p
-      JOIN "TicketItem" i ON i."productId" = p.id
-      WHERE NOT i."needsReview" AND ${shared}
-      GROUP BY p.id
-      ORDER BY count(DISTINCT i."ticketId") DESC, p.name, p.key`;
+  categories() {
+    return this.prisma.$queryRaw<{ slug: string; products: number }[]>`
+      SELECT coalesce(p.category, ${OTHER}) AS slug, count(*)::int AS products FROM "Product" p
+      WHERE ${shared} AND EXISTS (
+        SELECT 1 FROM "TicketItem" i WHERE i."productId" = p.id AND NOT i."needsReview")
+      GROUP BY 1`;
+  }
+
+  inCategory(slug: string, limit: number, after?: Cursor) {
+    const own = Prisma.sql`(p.category = ${slug} ${
+      slug === OTHER ? Prisma.sql`OR p.category IS NULL` : Prisma.empty
+    }) AND ${shared}`;
+    return this.prisma.$queryRaw<(Row & { uses: number })[]>`
+      SELECT p.id, p.name, p.key, c.n AS uses
+      FROM (${uses(Prisma.sql`AND "productId" IN (SELECT p.id FROM "Product" p WHERE ${own})`)}) c
+      JOIN "Product" p ON p.id = c."productId"
+      ${
+        after
+          ? Prisma.sql`WHERE (-c.n, p.name, p.key) > (
+              SELECT -(${after.uses}::int), last.name, last.key FROM "Product" last WHERE last.id = ${after.id})`
+          : Prisma.empty
+      }
+      ORDER BY c.n DESC, p.name, p.key
+      LIMIT ${limit}`;
   }
 
   candidates(id: string, stems: string[], limit: number) {

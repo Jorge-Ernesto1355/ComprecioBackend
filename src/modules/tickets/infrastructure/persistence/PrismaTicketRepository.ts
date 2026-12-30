@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { medians } from '@/modules/products/infrastructure/persistence/latestPrices.js';
+import { categoryOf } from '@/modules/products/domain/categories.js';
 import { productKey } from '@/modules/products/domain/normalize.js';
 import { lacksLabel } from '@/modules/products/domain/medicines.js';
 import { ambiguous, lacksSize, longestWords, ownKey } from '@/modules/products/domain/size.js';
@@ -154,7 +155,10 @@ export class PrismaTicketRepository implements TicketRepository {
         // En orden, para que dos tickets con los mismos productos no se bloqueen entre sí.
         const keys = [...names.keys()].sort();
         await tx.product.createMany({
-          data: keys.map((key) => ({ key, name: names.get(key)! })),
+          data: keys.map((key) => {
+            const name = names.get(key)!;
+            return { key, name, category: categoryOf(name) };
+          }),
           skipDuplicates: true,
         });
         const products = await tx.product.findMany({

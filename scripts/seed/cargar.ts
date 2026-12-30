@@ -1,6 +1,7 @@
 /** `npm run seed`, `seed:normales` o `seed:sucios`. Solo base local; repetirlo no duplica. */
 import 'dotenv/config';
 import { createPrisma } from '../../src/libs/prisma.js';
+import { categoryOf } from '../../src/modules/products/domain/categories.js';
 import { hashDeviceToken } from '../../src/modules/tickets/domain/deviceToken.js';
 import { toNewTicket } from '../../src/modules/tickets/domain/ticket.js';
 import { PrismaTicketRepository } from '../../src/modules/tickets/infrastructure/persistence/PrismaTicketRepository.js';
@@ -57,7 +58,12 @@ async function guardar(envio: Envio) {
     if (key && !nombres.has(key)) nombres.set(key, name);
   }
   await prisma.product.createMany({
-    data: [...nombres].map(([key, name]) => ({ id: idDe(key), key, name })),
+    data: [...nombres].map(([key, name]) => ({
+      id: idDe(key),
+      key,
+      name,
+      category: categoryOf(name),
+    })),
     skipDuplicates: true,
   });
   return (await repositorio.save(tokenHash, ticket)).created;

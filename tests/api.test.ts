@@ -537,6 +537,53 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     });
   });
 
+  it('una categoría se recorre por páginas sin repetir ni saltar', async () => {
+    const token = newToken();
+    const names = Array.from(
+      { length: 25 },
+      (_, i) => `LECHE MARCA${String.fromCharCode(65 + i)}X 1L`,
+    );
+    await post(
+      token,
+      ticket(
+        'Ley',
+        names.map((name) => item(name, 30)),
+      ),
+    );
+    await post(newToken(), ticket('Avila', [item(names[7]!, 28), item(names[3]!, 28)]));
+    const page = async (after = '') =>
+      (await get(`/products/categories/lacteos-huevo?limit=10${after && `&after=${after}`}`)).body
+        .data;
+    const first = await page();
+    expect(first.products).toHaveLength(10);
+    expect(first.products.slice(0, 2).map((p: { name: string }) => p.name)).toEqual([
+      names[3],
+      names[7],
+    ]);
+    const second = await page(first.next);
+    const third = await page(second.next);
+    expect(third).toMatchObject({ next: null });
+    const seen = [first, second, third].flatMap((one) =>
+      one.products.map((p: { id: string }) => p.id),
+    );
+    expect(new Set(seen).size).toBe(25);
+    expect((await get('/products/categories/lacteos-huevo?after=nada')).status).toBe(400);
+    // La web anterior no manda límite: recibe todo hasta 60.
+    expect((await get('/products/categories/lacteos-huevo')).body.data.products).toHaveLength(25);
+  });
+
+  it('solo lo público se puede guardar, y siempre se revalida', async () => {
+    const token = newToken();
+    const cache = async (path: string) =>
+      (await fetch(`${base}${path}`, { headers: { 'x-device-token': token } })).headers.get(
+        'cache-control',
+      );
+    for (const path of ['/products/popular', '/products/categories', '/products/search?q=leche'])
+      expect(await cache(path)).toBe('public, no-cache');
+    for (const path of ['/home', '/tickets', '/account', '/moderation/reports'])
+      expect(await cache(path), path).toContain('no-store');
+  });
+
   it('historial de precios por tienda, sin precios absurdos', async () => {
     const day = (days: number) => ({ date: addDays(today, -days) });
     const me = newToken();

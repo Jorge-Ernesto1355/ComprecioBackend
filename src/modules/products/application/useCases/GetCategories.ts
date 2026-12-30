@@ -1,7 +1,7 @@
 import { addDays, businessDay } from '@/shared/time/business-day.js';
-import { CATEGORY_LABELS, categoryOf } from '../../domain/categories.js';
+import { CATEGORY_LABELS } from '../../domain/categories.js';
 import { CategoryNotFoundError, RECENT_DAYS } from '../../domain/product.js';
-import type { ProductRepository } from '../ports/ProductRepository.js';
+import type { Cursor, ProductRepository } from '../ports/ProductRepository.js';
 
 const MAX_PRODUCTS = 60;
 
@@ -10,22 +10,34 @@ export class GetCategories {
 
   /** Solo las que tienen productos, en el orden del súper. */
   async execute() {
-    const groups = Map.groupBy(await this.repository.listed(), ({ name }) => categoryOf(name));
+    const counts = new Map(
+      (await this.repository.categories()).map(({ slug, products }) => [slug, products]),
+    );
     return [...CATEGORY_LABELS].flatMap(([slug, label]) => {
-      const products = groups.get(slug)?.length;
+      const products = counts.get(slug);
       return products ? [{ slug, label, products }] : [];
     });
   }
 
-  async one(slug: string, now = new Date(), city?: string) {
+  /** Una página; `next` se manda como `after` para pedir la que sigue. */
+  async one(
+    slug: string,
+    now = new Date(),
+    city?: string,
+    { limit = MAX_PRODUCTS, after }: { limit?: number; after?: Cursor } = {},
+  ) {
     const label = CATEGORY_LABELS.get(slug);
     if (!label) throw new CategoryNotFoundError();
-    const rows = (await this.repository.listed()).filter(({ name }) => categoryOf(name) === slug);
+    // Uno de más dice si hay otra página.
+    const rows = await this.repository.inCategory(slug, limit + 1, after);
+    const page = rows.slice(0, limit);
+    const last = rows.length > limit ? page.at(-1) : undefined;
     const since = addDays(businessDay(now), -RECENT_DAYS);
     return {
       slug,
       label,
-      products: await this.repository.withBestPrice(rows.slice(0, MAX_PRODUCTS), since, city),
+      products: await this.repository.withBestPrice(page, since, city),
+      next: last ? `${last.uses}.${last.id}` : null,
     };
   }
 }

@@ -12,6 +12,7 @@ import {
   basketSchema,
   categorySchema,
   cityQuerySchema,
+  pageQuerySchema,
   productIdSchema,
   searchQuerySchema,
   storeQuerySchema,
@@ -85,8 +86,10 @@ export class ProductsController {
   category = (request: Request, response: Response, next: NextFunction): void => {
     const params = categorySchema.safeParse(request.params);
     if (!params.success) return next(new CategoryNotFoundError());
+    const page = pageQuerySchema.safeParse(request.query);
+    if (!page.success) return next(new AppError('La página no es válida', 400, 'INVALID_QUERY'));
     this.getCategories
-      .one(params.data.slug, new Date(), cityOf(request))
+      .one(params.data.slug, new Date(), cityOf(request), page.data)
       .then((data) => response.json({ data }))
       .catch(next);
   };

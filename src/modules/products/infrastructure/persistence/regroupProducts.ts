@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { categoryOf } from '../../domain/categories.js';
 import { productKey, storeKey } from '../../domain/normalize.js';
 import { ambiguous, lacksSize, ownKey } from '../../domain/size.js';
 import { splitKey, splitName } from '../../domain/split.js';
@@ -27,7 +28,9 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
         },
         orderBy: [{ needsReview: 'asc' }, { id: 'asc' }],
       });
-      const products = await tx.product.findMany({ select: { id: true, key: true, name: true } });
+      const products = await tx.product.findMany({
+        select: { id: true, key: true, name: true, category: true },
+      });
 
       const apart = new Set((await tx.productSplit.findMany()).map((split) => split.name));
 
@@ -90,7 +93,11 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
             result.created += 1;
             if (!dryRun) {
               ({ id: target } = await tx.product.create({
-                data: { key, name: tidy(group[0]!.name!) },
+                data: {
+                  key,
+                  name: tidy(group[0]!.name!),
+                  category: categoryOf(tidy(group[0]!.name!)),
+                },
               }));
             }
           }
@@ -112,10 +119,18 @@ export function regroupProducts(prisma: PrismaClient, { dryRun = false } = {}) {
         }
       }
 
-      for (const { id, name } of products) {
-        if (tidy(name) === name) continue;
+      const sorted = new Map<string, string[]>();
+      for (const { id, name, category } of products) {
+        const clean = tidy(name);
+        const slug = categoryOf(clean);
+        if (slug !== category) sorted.set(slug, [...(sorted.get(slug) ?? []), id]);
+        if (clean === name) continue;
         result.cleaned += 1;
-        if (!dryRun) await tx.product.update({ where: { id }, data: { name: tidy(name) } });
+        if (!dryRun) await tx.product.update({ where: { id }, data: { name: clean } });
+      }
+      // También al cambiar las reglas de categoría.
+      for (const [category, ids] of dryRun ? [] : sorted) {
+        await tx.product.updateMany({ where: { id: { in: ids } }, data: { category } });
       }
 
       const tickets = await tx.ticket.findMany({

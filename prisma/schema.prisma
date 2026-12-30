@@ -111,9 +111,12 @@ model Product {
   name      String
   createdAt DateTime      @default(now())
   hiddenBy  String?
+  /// Sale del nombre (categoryOf); sin ella cuenta como «otros».
+  category  String?
   items     TicketItem[]
   reports   PriceReport[]
 
+  @@index([category])
   @@index([key(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 

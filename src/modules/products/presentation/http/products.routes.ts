@@ -22,6 +22,11 @@ export function productsRouter(prisma: PrismaClient) {
   const router = Router();
   // La búsqueda pide una vez por pausa al escribir: límite holgado.
   router.use('/products', rateLimit(240, 60_000));
+  // Públicos y sin datos de nadie: el navegador los guarda, pero siempre pregunta si cambiaron.
+  router.get('/products/*', (_request, response, next) => {
+    response.setHeader('Cache-Control', 'public, no-cache');
+    next();
+  });
   router.get('/products/popular', controller.popular);
   router.get('/products/cities', controller.cities);
   router.get('/products/names', controller.names);

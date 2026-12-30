@@ -6,6 +6,12 @@ import type {
   StorePrice,
 } from '../../domain/product.js';
 
+/** El último producto que ya se vio y en cuántos tickets salía. */
+export interface Cursor {
+  uses: number;
+  id: string;
+}
+
 export interface ProductRepository {
   /** Los más escaneados por tickets distintos. `since` limita el mejor precio. */
   popular(since: string, limit: number, city?: string): Promise<ProductSummary[]>;
@@ -36,8 +42,14 @@ export interface ProductRepository {
   /** Por tienda y día; primero la tienda con más precios. */
   history(id: string, since: string, until: string): Promise<StoreHistory[]>;
   hasKey(key: string): Promise<boolean>;
-  /** Todos los que se pueden mostrar, los más escaneados primero. */
-  listed(): Promise<{ id: string; name: string; key: string }[]>;
+  /** Cuántos productos que se pueden mostrar hay en cada categoría. */
+  categories(): Promise<{ slug: string; products: number }[]>;
+  /** Los de una categoría, los más escaneados primero, a partir de `after`. */
+  inCategory(
+    slug: string,
+    limit: number,
+    after?: Cursor,
+  ): Promise<{ id: string; name: string; key: string; uses: number }[]>;
   withBestPrice(
     rows: { id: string; name: string; key: string }[],
     since: string,
