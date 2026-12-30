@@ -832,7 +832,7 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
           total,
         })),
       });
-    expect((await check(swapped)).body.data.swaps).toEqual([[1, 2]]);
+    expect((await check(swapped)).body.data.swaps).toEqual([{ items: [1, 2], whole: true }]);
     expect((await check([item(milk, 29), item(rice, 38)])).body.data.swaps).toEqual([]);
     // Los dos caros: subieron, no se cambiaron.
     expect((await check([item(milk, 40), item(rice, 57)])).body.data.swaps).toEqual([]);
@@ -1059,6 +1059,35 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
       ['mute-source', true],
       ['hide-price', true],
     ]);
+  });
+
+  it('silencio y bloqueo no se quitan uno al otro, y alcanzan al teléfono que entra después', async () => {
+    const admin = await signUp('jefa', 'ADMIN');
+    const { token } = await signUp('tramposo');
+    await post(token, ticket('Ley', [item('ARROZ SOS 900G', 12)], { total: 1 }));
+    const best = async () => (await get('/products/search?q=arroz')).body.data[0].best;
+    const { storeKey } = await prisma.ticket.findFirstOrThrow();
+    const { id: productId } = await prisma.product.findFirstOrThrow();
+    const mute = { kind: 'mute-source', productId, storeKey, price: 12 };
+    const { id } = (await call('POST', '/moderation/actions', admin.token, mute)).body.data;
+    const block = (blocked: boolean) =>
+      call('PATCH', '/moderation/accounts/tramposo', admin.token, { blocked });
+    const undo = () => call('POST', `/moderation/actions/${id}/undo`, admin.token);
+    await block(true);
+    await block(false);
+    expect(await best()).toBeNull();
+    // Lo que ya traía otro teléfono tampoco cuenta desde que entra a esa cuenta.
+    const other = newToken();
+    await post(other, ticket('Ley', [item('ARROZ SOS 900G', 13)], { total: 2 }));
+    expect((await best()).price).toBe(13);
+    await call('POST', '/account/session', other, { username: 'tramposo', password });
+    expect(await best()).toBeNull();
+    // Deshacer el silencio no desbloquea.
+    await block(true);
+    await undo();
+    expect(await best()).toBeNull();
+    await block(false);
+    expect((await best()).price).toBe(13);
   });
 
   it('bloquear una cuenta deja de contar sus precios y desbloquearla los regresa', async () => {

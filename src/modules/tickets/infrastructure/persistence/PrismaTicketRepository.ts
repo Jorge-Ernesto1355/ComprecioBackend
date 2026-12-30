@@ -162,7 +162,7 @@ export class PrismaTicketRepository implements TicketRepository {
         const swapped = new Set(
           findSwaps(
             items.map((item) => ({ ...item, usual: usual.get(item.key ?? '') ?? null })),
-          ).flat(),
+          ).flatMap((swap) => swap.items),
         );
         await tx.ticketItem.createMany({
           data: items.map((item, index) => ({

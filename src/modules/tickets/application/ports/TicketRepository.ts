@@ -1,3 +1,4 @@
+import type { Swap } from '../../domain/swaps.js';
 import type { NewTicket, StoredTicket } from '../../domain/ticket.js';
 
 export interface TicketRepository {
@@ -10,5 +11,5 @@ export interface TicketRepository {
   /** Pares de renglones seguidos que parecen tener el precio cambiado entre sí. */
   swaps(
     items: { name: string; quantity: number; unitPrice: number; total: number }[],
-  ): Promise<[number, number][]>;
+  ): Promise<Swap[]>;
 }
