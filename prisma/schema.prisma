@@ -88,12 +88,20 @@ model Ticket {
   /// Día al que cuenta: la fecha del ticket o, si falta, el día en que se guardó (Mazatlán).
   day         DateTime     @db.Date
   total       Decimal?     @db.Decimal(12, 2)
+  /// Dónde está la tienda, si el ticket lo dice o la persona lo escribió. Nunca se supone.
+  city        String?
+  cityKey     String?
+  /// Pedido en línea: su precio no es el de la tienda.
+  online      Boolean      @default(false)
+  /// Si la primera lectura cuadró sola; null si no se escaneó con una versión que lo diga.
+  readMatched Boolean?
   createdAt   DateTime     @default(now())
   device      Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   items       TicketItem[]
 
   @@unique([deviceId, clientId])
   @@index([deviceId, day])
+  @@index([cityKey])
 }
 
 model Product {
@@ -122,6 +130,8 @@ model TicketItem {
   productId    String?
   /// Tal como venía en el ticket, para poder reagrupar. null en renglones viejos sin producto.
   name         String?
+  /// Lo que leyó la cámara, solo si la persona lo corrigió.
+  readName     String?
   quantity     Decimal  @db.Decimal(12, 3)
   unitPrice    Decimal  @db.Decimal(12, 2)
   regularPrice Decimal? @db.Decimal(12, 2)
@@ -136,4 +146,5 @@ model TicketItem {
 
   @@index([ticketId])
   @@index([productId])
+  @@index([readName])
 }

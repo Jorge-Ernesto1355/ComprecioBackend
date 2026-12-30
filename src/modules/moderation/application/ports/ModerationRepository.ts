@@ -1,4 +1,5 @@
 import type { Role } from '@/modules/accounts/domain/account.js';
+import type { ReadingCount } from '../../domain/readings.js';
 import type { ActionKind, Reason } from '../../domain/moderation.js';
 
 /** Un precio publicado: un producto en una tienda. */
@@ -40,7 +41,19 @@ export interface AccountRow {
   blocked: boolean;
 }
 
+export interface LearnedWord {
+  storeKey: string;
+  read: string;
+  name: string;
+  people: number;
+}
+
 export interface ModerationRepository {
+  /** Tickets leídos por tienda, ahora y antes, y cuántos cuadraron solos. */
+  readings(now: Date): Promise<ReadingCount[]>;
+  words(): Promise<LearnedWord[]>;
+  /** Deja de usarse esa corrección; se deshace como cualquier otra acción. */
+  dropWord(moderator: string, word: Omit<LearnedWord, 'people'>): Promise<{ id: string }>;
   /** null si ese precio no está publicado. */
   publishedPrice(productId: string, store: string, price: number): Promise<PriceRef | null>;
   report(tokenHash: string, price: PriceRef, reason: Reason): Promise<void>;
@@ -49,7 +62,7 @@ export interface ModerationRepository {
   apply(moderator: string, kind: ActionKind, target: PriceRef): Promise<{ id: string }>;
   actions(limit: number): Promise<PastAction[]>;
   /** false si no existe, no es de esas clases o ya se había deshecho. */
-  undo(moderator: string, id: string, kinds: ActionKind[]): Promise<boolean>;
+  undo(moderator: string, id: string, kinds: string[]): Promise<boolean>;
   accounts(query: string, limit: number): Promise<AccountRow[]>;
   setRole(moderator: string, username: string, role: Role): Promise<boolean>;
   /** Una cuenta bloqueada no entra y sus precios dejan de contar. */

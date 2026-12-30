@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { citySchema } from '@/modules/products/presentation/http/products.schemas.js';
 import { PROMOS } from '@/modules/products/domain/product.js';
 
 export const monthQuerySchema = z
@@ -54,6 +55,10 @@ export const saveTicketSchema = z
       .datetime()
       .transform((value) => new Date(value)),
     total: amount.nullable(),
+    // Opcionales: los teléfonos con la versión anterior no los mandan.
+    city: citySchema.nullish(),
+    online: z.boolean().optional(),
+    readMatched: z.boolean().optional(),
     items: z
       .array(
         z
@@ -66,6 +71,8 @@ export const saveTicketSchema = z
             promo: z.enum(PROMOS).optional(),
             total: amount,
             needsReview: z.boolean(),
+            /** Lo que leyó la cámara, solo si se corrigió. */
+            readName: text.optional(),
           })
           .strict(),
       )

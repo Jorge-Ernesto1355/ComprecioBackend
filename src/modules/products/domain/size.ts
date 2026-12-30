@@ -1,6 +1,7 @@
 /** «MERMELADA FRESA» sin tamaño puede ser la de 270 g o la de 350 g: con esa duda no se une. */
 import { createHash } from 'node:crypto';
 import { categoryOf } from './categories.js';
+import { lacksLabel } from './medicines.js';
 import { isMeasure } from './normalize.js';
 
 const isSize = (word: string) => isMeasure(word) || /^\d+PZ$/.test(word) || /^\d{3,}$/.test(word);
@@ -18,6 +19,7 @@ const FRESH = ['frutas-verduras', 'carnes-pescados'];
  * más que podrían ser este: traen todas sus palabras, aunque a una la haya cortado la orilla.
  */
 export function ambiguous(name: string, key: string, sized: Iterable<string[]>): boolean {
+  if (lacksLabel(key)) return true;
   if (!lacksSize(key) || FRESH.includes(categoryOf(name))) return false;
   const words = key.split(' ');
   // Con clase, marca y variedad escritas, lo que falta es la presentación: se cortó o se omitió.

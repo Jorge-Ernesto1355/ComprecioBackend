@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { freshSince } from '@/modules/products/domain/freshness.js';
 import { storeLabel } from '@/modules/products/domain/normalize.js';
 import {
   comparable,
@@ -124,11 +125,16 @@ export class PrismaHomeRepository implements HomeRepository {
       GROUP BY p.id`;
     const byId = new Map(bought.map((product) => [product.productId, product]));
     const prices = await latestPrices(this.prisma, [...byId.keys()], since);
-    return prices.map(({ productId, store, price, date }) => ({
-      ...byId.get(productId)!,
-      store,
-      price,
-      date,
-    }));
+    // Donde esta persona compra; lo de otra ciudad no le sirve.
+    const mineAt = await this.prisma.$queryRaw<{ cityKey: string | null }[]>`
+      SELECT DISTINCT t."cityKey" FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
+      WHERE ${mine(tokenHash)}`;
+    const cities = new Set(mineAt.map((row) => row.cityKey));
+    return prices.flatMap(({ productId, store, price, date, city, cityKey, online }) => {
+      const product = byId.get(productId)!;
+      if (online || (cityKey && !cities.has(cityKey))) return [];
+      if (date < freshSince(product.name, since)) return [];
+      return [{ ...product, store, price, date, cityKey, ...(city && { city }) }];
+    });
   }
 }

@@ -40,11 +40,22 @@ export interface StorePrice {
   offer?: true;
   /** La condición de esa oferta, si se conoce. */
   promo?: Promo;
+  /** Dónde está esa tienda. Sin ella no se sabe, y así se dice. */
+  city?: string;
+  /** Precio de un pedido en línea, no de la tienda. */
+  online?: true;
+}
+
+/** En la ficha, además, cuántas personas subieron ese mismo precio. */
+export interface PriceDetail extends StorePrice {
+  people: number;
 }
 
 /** Los precios creíbles de una tienda, del más viejo al más nuevo. */
 export interface StoreHistory {
   store: string;
+  city?: string;
+  online?: true;
   points: { date: string; price: number }[];
 }
 

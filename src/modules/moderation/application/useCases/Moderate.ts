@@ -2,6 +2,7 @@ import type { Role, Session } from '@/modules/accounts/domain/account.js';
 import { hashDeviceToken } from '@/modules/tickets/domain/deviceToken.js';
 import { AppError } from '@/shared/errors/app-error.js';
 import { ACTIONS, roleFor, type ActionKind, type Reason } from '../../domain/moderation.js';
+import { readingHealth } from '../../domain/readings.js';
 import type { ModerationRepository, PriceRef } from '../ports/ModerationRepository.js';
 
 type Token = string | undefined;
@@ -45,6 +46,22 @@ export class Moderate {
     return this.repository.apply(username, kind, target);
   }
 
+  /** Cómo se leen los tickets de cada tienda, y cuál parece haber cambiado su formato. */
+  async readings(token: Token, now = new Date()) {
+    await this.guard.require(token, 'MODERATOR');
+    return readingHealth(await this.repository.readings(now));
+  }
+
+  async words(token: Token) {
+    await this.guard.require(token, 'MODERATOR');
+    return this.repository.words();
+  }
+
+  async dropWord(token: Token, word: { storeKey: string; read: string; name: string }) {
+    const { username } = await this.guard.require(token, 'MODERATOR');
+    return this.repository.dropWord(username, word);
+  }
+
   async actions(token: Token) {
     await this.guard.require(token, 'MODERATOR');
     return this.repository.actions(50);
@@ -52,7 +69,10 @@ export class Moderate {
 
   async undo(token: Token, id: string) {
     const { username, role } = await this.guard.require(token, 'MODERATOR');
-    const kinds = ACTIONS.filter((kind) => role === 'ADMIN' || roleFor(kind) === 'MODERATOR');
+    const kinds = [
+      ...ACTIONS.filter((kind) => role === 'ADMIN' || roleFor(kind) === 'MODERATOR'),
+      'drop-word',
+    ];
     if (!(await this.repository.undo(username, id, kinds))) {
       throw new AppError(
         'Esa acción ya se deshizo o no puedes deshacerla',

@@ -233,8 +233,8 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
 
     const prices = await get(`/products/${popular[2].id}/prices`);
     expect(prices.body.data.prices).toEqual([
-      { store: 'Soriana', price: 25, date: today },
-      { store: 'Ley', price: 30, date: today },
+      { store: 'Soriana', price: 25, date: today, people: 1 },
+      { store: 'Ley', price: 30, date: today, people: 1 },
     ]);
     expect((await get('/products/nada/prices')).status).toBe(404);
   });
@@ -352,7 +352,7 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     const milk = await find('lech');
     expect(milk.map((p) => p.name)).toEqual(['LECHE LALA 1L', 'LALA ENTERA 1L']);
     const lala = await detail(milk[0]!.id);
-    expect(lala.prices).toEqual([{ store: 'Ley', price: 28, date: today }]);
+    expect(lala.prices).toEqual([{ store: 'Ley', price: 28, date: today, people: 1 }]);
     expect(lala.similar).toEqual([
       { id: milk[1]!.id, name: 'LALA ENTERA 1L', store: 'Avila', price: 27, date: today },
     ]);
@@ -738,9 +738,16 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     const tuna = (await get('/products/search?q=atun')).body.data[0];
     expect(tuna.best).toMatchObject({ store: 'Ley', offer: true, promo: '2x1' });
     const { prices, content } = await detail(tuna.id);
-    expect(prices[0]).toEqual({ store: 'Ley', price: 18, date: today, offer: true, promo: '2x1' });
+    expect(prices[0]).toEqual({
+      store: 'Ley',
+      price: 18,
+      date: today,
+      offer: true,
+      promo: '2x1',
+      people: 1,
+    });
     // Sin precio normal más alto no es una oferta.
-    expect(prices[1]).toEqual({ store: 'Soriana', price: 30, date: today });
+    expect(prices[1]).toEqual({ store: 'Soriana', price: 30, date: today, people: 1 });
     expect(content).toEqual({ amount: 0.13, unit: 'kilo' });
     expect((await get('/tickets', me)).body.data[0].items[0]).toMatchObject({
       regularPrice: 36,
@@ -1126,6 +1133,162 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     await prisma.productSplit.deleteMany();
     await regroupProducts(prisma);
     expect(await find('lala')).toHaveLength(1);
+  });
+
+  it('el precio de una ciudad no se presenta como si fuera de otra', async () => {
+    const at = (city: string | null, price: number, extra = {}) =>
+      post(
+        newToken(),
+        ticket('Ley', [item('ARROZ SOS 900G', price)], { city, total: ids, ...extra }),
+      );
+    await at('Culiacán, Sin.', 30);
+    await at('CULIACAN SIN', 30, { date: addDays(today, -1) });
+    await at('Los Mochis, Sin.', 20);
+    await at(null, 25);
+    await at('Culiacán, Sin.', 22, { online: true });
+    const search = async (city?: string) =>
+      (await get(`/products/search?q=arroz${city ? `&city=${encodeURIComponent(city)}` : ''}`)).body
+        .data[0];
+    const { id, best } = await search('Culiacan, Sin');
+    expect(best).toMatchObject({ store: 'Ley', price: 22, online: true });
+    expect((await search()).best).toMatchObject({ price: 20, city: 'Los Mochis, Sin.' });
+    // Sin precios en su ciudad, lo de otra sale con su nombre.
+    expect((await search('Tijuana, B.C.')).best.city).toBe('Los Mochis, Sin.');
+    const { prices, freshDays } = (await get(`/products/${id}/prices`)).body.data;
+    expect(prices).toHaveLength(4);
+    expect(prices.find((p: { price: number }) => p.price === 30)).toMatchObject({ people: 2 });
+    expect(prices.find((p: { price: number }) => p.price === 25)).not.toHaveProperty('city');
+    expect(freshDays).toBe(60);
+    expect((await get('/products/cities')).body.data[0]).toMatchObject({ tickets: 3 });
+    const bad = ticket('Ley', [item('X Y Z', 1)], { city: '<script>' });
+    expect((await post(newToken(), bad)).status).toBe(400);
+  });
+
+  it('la fruta caduca antes que lo empacado', async () => {
+    const date = addDays(today, -20);
+    const items = [item('JITOMATE SALADET', 30), item('ARROZ SOS 900G', 30)];
+    await post(newToken(), ticket('Ley', items, { date }));
+    const best = async (q: string) => (await get(`/products/search?q=${q}`)).body.data[0].best;
+    expect(await best('jitomate')).toBeNull();
+    expect((await best('arroz')).price).toBe(30);
+  });
+
+  it('el inicio no compara tiendas de dos ciudades', async () => {
+    const token = newToken();
+    const arroz = (price: number) => [item('ARROZ SOS 900G', price)];
+    await post(token, ticket('Ley', arroz(30), { city: 'Culiacán, Sin.' }));
+    await post(newToken(), ticket('Soriana', arroz(20), { city: 'Tijuana, B.C.' }));
+    expect((await get('/home', token)).body.data.cheapestIn).toEqual([]);
+    await post(newToken(), ticket('Chedraui', arroz(25), { city: 'Culiacán, Sin.' }));
+    expect((await get('/home', token)).body.data.cheapestIn[0]).toMatchObject({
+      store: 'Chedraui',
+      price: 25,
+      next: { store: 'Ley', price: 30 },
+    });
+  });
+
+  it('dos dosis de una medicina nunca se unen ni se sugieren', async () => {
+    const items = [
+      item('PARACETAMOL 500MG 10 TAB', 20),
+      item('PARACETAMOL 500 MG C/10 TABLETAS', 20),
+      item('PARACETAMOL 650MG 10 TAB', 30),
+      item('PARACETAMOL', 25),
+    ];
+    await post(newToken(), ticket('Farmacias Guadalajara', items));
+    const found = (await get('/products/search?q=paracetamol')).body.data;
+    expect(found).toHaveLength(2);
+    for (const { id } of found) {
+      expect((await get(`/products/${id}/prices`)).body.data.similar).toEqual([]);
+    }
+  });
+
+  it('compara la canasta y dice qué le falta a cada tienda', async () => {
+    await post(newToken(), ticket('Ley', [item('ARROZ SOS 900G', 40), item('LECHE LALA 1L', 28)]));
+    await post(newToken(), ticket('Oxxo', [item('ARROZ SOS 900G', 30)]));
+    await post(
+      newToken(),
+      ticket('Soriana', [item('ARROZ SOS 900G', 41), item('LECHE LALA 1L', 29)]),
+    );
+    const id = async (q: string) => (await get(`/products/search?q=${q}`)).body.data[0].id;
+    const items = [
+      { productId: await id('arroz'), quantity: 1 },
+      { productId: await id('leche'), quantity: 2 },
+    ];
+    const compare = (body: object) => call('POST', '/products/basket', newToken(), body);
+    const { data } = (await compare({ city: null, items })).body;
+    expect(data.stores.map((s: { store: string }) => s.store)).toEqual(['Ley', 'Soriana', 'Oxxo']);
+    expect(data.cheapest).toBe(0);
+    expect(data.stores[0].total).toBe(96);
+    expect(data.stores[2]).toMatchObject({ complete: false, missing: [items[1]!.productId] });
+    const gone = [...items, { productId: 'noexiste', quantity: 1 }];
+    expect((await compare({ city: null, items: gone })).body.data.gone).toEqual(['noexiste']);
+    expect((await compare({ city: null, items: [] })).status).toBe(400);
+    expect((await compare({ city: null, items: [items[0], items[0]] })).status).toBe(400);
+    expect((await compare({ city: null, items: gone.slice(2) })).status).toBe(404);
+  });
+
+  it('aprende un nombre solo si tres personas lo corrigen igual, y se puede quitar', async () => {
+    const fixed = (name: string, readName: string) => [item(name, 20, { readName })];
+    const send = (token: string, name = 'ARROZ SOS 900G', read = 'ARR0Z S0S 900G') =>
+      post(token, ticket('Ley', fixed(name, read), { total: ids }));
+    const words = async () => (await get('/products/names?store=ley')).body.data;
+    const one = newToken();
+    await send(one);
+    await send(one);
+    await send(one);
+    await send(newToken());
+    expect(await words()).toEqual([]);
+    await send(newToken());
+    expect(await words()).toEqual([{ read: 'ARR0Z S0S 900G', name: 'ARROZ SOS 900G' }]);
+    // Cambiar el tamaño no es corregir una letra: es otro producto.
+    for (let i = 0; i < 3; i += 1) await send(newToken(), 'LECHE LALA 1L', 'LECHE LALA 2L');
+    expect(await words()).toHaveLength(1);
+    const mod = await signUp('modera', 'MODERATOR');
+    const [word] = (await get('/moderation/words', mod.token)).body.data;
+    expect(word).toMatchObject({ storeKey: 'LEY', people: 3 });
+    const drop = { storeKey: word.storeKey, read: word.read, name: word.name };
+    expect((await call('POST', '/moderation/words/drop', newToken(), drop)).status).not.toBe(200);
+    const { id } = (await call('POST', '/moderation/words/drop', mod.token, drop)).body.data;
+    expect(await words()).toEqual([]);
+    await call('POST', `/moderation/actions/${id}/undo`, mod.token);
+    expect(await words()).toHaveLength(1);
+  });
+
+  it('avisa si los tickets de una cadena dejan de cuadrar', async () => {
+    const mod = await signUp('modera', 'MODERATOR');
+    await post(newToken(), ticket('Ley', [item('ARROZ SOS 900G', 1)], { readMatched: true }));
+    const { deviceId } = await prisma.ticket.findFirstOrThrow();
+    const old = new Date(Date.now() - 40 * 86_400_000);
+    const row = (i: number, createdAt: Date, readMatched: boolean) => ({
+      deviceId,
+      clientId: `r${i}`,
+      storeName: 'Ley',
+      storeKey: 'LEY',
+      savedAt: createdAt,
+      day: createdAt,
+      createdAt,
+      readMatched,
+    });
+    await prisma.ticket.createMany({
+      data: [
+        ...Array.from({ length: 40 }, (_, i) => row(i, old, i % 10 !== 0)),
+        ...Array.from({ length: 29 }, (_, i) => row(100 + i, new Date(), i % 2 === 0)),
+      ],
+    });
+    const { body } = await get('/moderation/readings', mod.token);
+    expect(body.data).toEqual([
+      { store: 'Ley', tickets: 30, current: 53, usual: 90, dropped: true },
+    ]);
+    expect((await get('/moderation/readings', newToken())).status).not.toBe(200);
+  });
+
+  it('la ciudad y la compra en línea vuelven con el ticket', async () => {
+    const token = newToken();
+    await post(token, ticket('Ley', [], { city: 'Los Mochis, Sin.', online: true }));
+    expect((await get('/tickets', token)).body.data[0]).toMatchObject({
+      city: 'Los Mochis, Sin.',
+      online: true,
+    });
   });
 
   it('frena demasiados envíos desde la misma IP', async () => {

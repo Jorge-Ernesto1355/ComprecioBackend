@@ -13,6 +13,9 @@ const repository = (): ProductRepository => ({
   hasKey: vi.fn(async () => false),
   listed: vi.fn(async () => []),
   withBestPrice: vi.fn(async () => []),
+  many: vi.fn(async () => []),
+  cities: vi.fn(async () => []),
+  corrections: vi.fn(async () => []),
 });
 
 describe('consultas de productos', () => {
@@ -41,6 +44,7 @@ describe('consultas de productos', () => {
     ]);
     const price = (store: string, value: number, date: string) => ({
       productId: 'b',
+      storeKey: store,
       store,
       price: value,
       date,

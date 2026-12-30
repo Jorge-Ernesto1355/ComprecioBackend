@@ -47,6 +47,10 @@ const EXPANSIONS: [string, string][] = [
   ['HNA', 'HARINA'],
   ['JBN', 'JABON'],
   ['DESL', 'DESLACTOSADA'],
+  ['TAB TABS TABLETAS COMPRIMIDO COMPRIMIDOS', 'TABLETA'],
+  ['CAP CAPS CAPSULAS', 'CAPSULA'],
+  ['JBE', 'JARABE'],
+  ['SUSP', 'SUSPENSION'],
 ];
 
 export const ABBREVIATIONS = new Map(
@@ -174,10 +178,31 @@ export const VARIANTS = ['LIGHT', 'ZERO', 'DIET', 'SIN', 'DESCAFEINADO'];
 
 /** Al buscar una clase de producto también valen sus marcas: el ticket casi nunca dice «refresco». */
 export const SODAS = ['COCA', 'PEPSI', 'SPRITE', 'FANTA', 'SQUIRT', 'SIDRAL', 'MIRINDA', 'JARRITO'];
-export const SYNONYMS = new Map([
+const regional = (...groups: string[]): [string, string[]][] =>
+  groups.flatMap((group) => {
+    const names = group.split(' ');
+    return names.map((name): [string, string[]] => [name, names.filter((other) => other !== name)]);
+  });
+export const SYNONYMS = new Map<string, string[]>([
   ['REFRESCO', SODAS],
   ['SODA', SODAS],
   ['BOTANA', ['SABRITA', 'DORITO', 'CHEETO', 'RUFFLE', 'TAKI', 'CHIPS']],
   ['BLANQUEADOR', ['CLORO', 'CLORALEX']],
   ['LAVATRASTES', ['SALVO']],
+  // Nombres regionales: se busca con los dos, pero no se unen por eso.
+  ...regional(
+    'BOLILLO BIROTE',
+    'JITOMATE TOMATE',
+    'CHICHARO ARVEJA',
+    'HUEVO BLANQUILLO',
+    'BETABEL REMOLACHA',
+    'DURAZNO MELOCOTON',
+    'PLATANO BANANA',
+    'EJOTE JUDIA',
+    'POPOTE PAJILLA',
+    'CALABACITA CALABACIN',
+  ),
 ]);
+
+/** Dos palabras que nombran una sola cosa; solo al buscar. */
+export const REGIONAL_PHRASES: [RegExp, string][] = [[/\bPAN FRANCES\b/, 'BOLILLO']];

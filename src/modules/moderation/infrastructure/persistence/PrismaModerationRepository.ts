@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Role } from '@/modules/accounts/domain/account.js';
 import { storeLabel } from '@/modules/products/domain/normalize.js';
+import {
+  learnedWords,
+  wordDetail,
+} from '@/modules/products/infrastructure/persistence/learnedWords.js';
+import { addDays, businessDay } from '@/shared/time/business-day.js';
+import { BEFORE_DAYS, NOW_DAYS, type ReadingCount } from '../../domain/readings.js';
 import { latestPrices } from '@/modules/products/infrastructure/persistence/latestPrices.js';
 import type {
+  LearnedWord,
   ModerationRepository,
   PastAction,
   PriceRef,
@@ -132,7 +139,7 @@ export class PrismaModerationRepository implements ModerationRepository {
     }));
   }
 
-  undo(moderator: string, id: string, kinds: ActionKind[]) {
+  undo(moderator: string, id: string, kinds: string[]) {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.moderationAction.updateMany({
         where: {
@@ -148,6 +155,36 @@ export class PrismaModerationRepository implements ModerationRepository {
       await tx.priceReport.updateMany({ where: { resolvedBy: id }, data: { resolvedBy: null } });
       return true;
     }, SLOW);
+  }
+
+  async readings(now: Date) {
+    const today = businessDay(now);
+    const [recent, old] = [addDays(today, -NOW_DAYS), addDays(today, -BEFORE_DAYS)];
+    const rows = await this.prisma.$queryRaw<ReadingCount[]>`
+      SELECT mode() WITHIN GROUP (ORDER BY t."storeName") AS store,
+        count(*) FILTER (WHERE t."createdAt" >= ${recent}::date)::int AS now,
+        count(*) FILTER (WHERE t."createdAt" >= ${recent}::date AND t."readMatched")::int
+          AS "nowMatched",
+        count(*) FILTER (WHERE t."createdAt" < ${recent}::date)::int AS before,
+        count(*) FILTER (WHERE t."createdAt" < ${recent}::date AND t."readMatched")::int
+          AS "beforeMatched"
+      FROM "Ticket" t
+      WHERE t."readMatched" IS NOT NULL AND t."storeKey" IS NOT NULL
+        AND t."createdAt" >= ${old}::date
+      GROUP BY t."storeKey" ORDER BY count(*) DESC LIMIT 100`;
+    return rows.map((row) => ({ ...row, store: storeLabel(row.store) }));
+  }
+
+  words() {
+    return learnedWords(this.prisma);
+  }
+
+  async dropWord(moderator: string, { storeKey, read, name }: Omit<LearnedWord, 'people'>) {
+    const detail = wordDetail(read, name);
+    const { id } = await this.prisma.moderationAction.create({
+      data: { moderator, kind: 'drop-word', storeKey, detail },
+    });
+    return { id };
   }
 
   async accounts(query: string, limit: number) {

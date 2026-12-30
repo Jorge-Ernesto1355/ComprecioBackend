@@ -1,9 +1,14 @@
 import type { SearchTerms } from '../../domain/normalize.js';
-import type { ProductSummary, StoreHistory, StorePrice } from '../../domain/product.js';
+import type {
+  PriceDetail,
+  ProductSummary,
+  StoreHistory,
+  StorePrice,
+} from '../../domain/product.js';
 
 export interface ProductRepository {
   /** Los más escaneados por tickets distintos. `since` limita el mejor precio. */
-  popular(since: string, limit: number): Promise<ProductSummary[]>;
+  popular(since: string, limit: number, city?: string): Promise<ProductSummary[]>;
   /** Con todas las palabras; primero los nombres que empiezan igual. */
   search(
     terms: SearchTerms,
@@ -11,10 +16,17 @@ export interface ProductRepository {
     limit: number,
     /** Acepta palabras parecidas, no solo las que contienen lo escrito. */
     typos?: boolean,
+    city?: string,
   ): Promise<ProductSummary[]>;
   find(id: string): Promise<{ id: string; name: string; key: string } | null>;
-  /** Último precio por tienda, del más barato al más caro. */
-  prices(id: string): Promise<StorePrice[]>;
+  /** Los que existen y se pueden mostrar. */
+  many(ids: string[]): Promise<{ id: string; name: string; key: string }[]>;
+  /** Último precio por tienda y ciudad, del más barato al más caro. */
+  prices(id: string): Promise<PriceDetail[]>;
+  /** Dónde hay precios, la que tiene más tickets primero. */
+  cities(): Promise<{ city: string; tickets: number }[]>;
+  /** Nombres que varias personas corrigieron igual en esa tienda. */
+  corrections(store: string): Promise<{ read: string; name: string }[]>;
   /** Otros con precio comparable que traen 2 o más de `stems`, los que traen más primero. */
   candidates(
     id: string,
@@ -29,7 +41,8 @@ export interface ProductRepository {
   withBestPrice(
     rows: { id: string; name: string; key: string }[],
     since: string,
+    city?: string,
   ): Promise<ProductSummary[]>;
   /** Como `prices`, para varios productos a la vez. */
-  latest(ids: string[]): Promise<(Omit<StorePrice, 'offer' | 'promo'> & { productId: string })[]>;
+  latest(ids: string[]): Promise<(StorePrice & { productId: string; storeKey: string })[]>;
 }

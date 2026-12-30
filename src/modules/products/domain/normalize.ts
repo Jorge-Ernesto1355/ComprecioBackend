@@ -12,6 +12,7 @@ import {
   NOT_PRODUCT_LIKE,
   PACKAGING,
   PHRASES,
+  REGIONAL_PHRASES,
   SODAS,
   SYNONYMS,
   VARIETIES,
@@ -41,6 +42,10 @@ const MEASURE =
 const PACK =
   /(?<![\d./])(\d{1,2}) ?(?:(?:X|PK|PACK) ?(?=\d)|\/(?=\d\d))(?=\d+(?:\.\d+)? ?(?:KGS?|GRS?|G|LTS?|L|ML)(?![A-Z0-9]))/g;
 
+/** "10 TABS": diez piezas, y en qué presentación. */
+const PILLS =
+  /(?<![\d.])(\d{1,3}) ?(TABLETAS?|TABS?|CAPSULAS?|CAPS?|GRAGEAS?|COMPRIMIDOS?|AMPOLLETAS?|SUPOSITORIOS?)(?![A-Z0-9])/g;
+
 export const isMeasure = (word: string) => /\d(G|ML)$/.test(word);
 
 /** Texto de relleno, cuentas del ticket y teléfonos: no identifican a ningún producto. */
@@ -68,7 +73,8 @@ function clean(name: string): string {
       })
       .replace(/[^A-Z0-9%./]|(?<!\d)[./]|[./](?!\d)/g, ' ')
       // La dosis de una medicina no es su presentación.
-      .replace(/(\d) MG(?![A-Z0-9])/g, '$1MG')
+      .replace(/(\d) ?(MG|MCG|UI)(?![A-Z0-9])/g, '$1$2')
+      .replace(PILLS, (_, amount: string, form: string) => `${amount}PZ ${form}`)
       .replace(/(\d)\s*(?:PIEZAS|PIEZA|PZAS|PZA|PZS|PZ)(?![A-Z0-9])/g, '$1PZ')
       .replace(/\s+/g, ' ')
       .trim()
@@ -173,7 +179,10 @@ export interface SearchTerms {
 
 /** Como la clave, pero sin ordenar ni exigir la palabra completa: se busca mientras se escribe. */
 export function searchTerms(query: string): SearchTerms | null {
-  const text = clean(query);
+  const text = REGIONAL_PHRASES.reduce(
+    (all, [phrase, word]) => all.replace(phrase, word),
+    clean(query),
+  );
   if (!/[A-Z0-9]/.test(text)) return null;
   const all = text.split(' ');
   const kept = all.filter((word, i) => useful(word, i) && useful(canonicalWord(word), i));

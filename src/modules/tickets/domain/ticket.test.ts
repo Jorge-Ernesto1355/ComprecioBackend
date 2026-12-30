@@ -29,6 +29,14 @@ describe('día del ticket', () => {
     });
   });
 
+  it('a medianoche en Cancún acepta la fecha de hoy, aunque en Mazatlán sea ayer', () => {
+    // 00:30 del 30 en Cancún son las 22:30 del 29 en Mazatlán.
+    const savedAt = new Date('2026-12-30T05:30:00Z');
+    const day = (date: string) => toNewTicket(scanned({ date, savedAt }), savedAt).day;
+    expect(day('2026-12-30')).toBe('2026-12-30');
+    expect(day('2026-12-31')).toBe('2026-12-29');
+  });
+
   it('no acepta fechas ni relojes del futuro', () => {
     const ticket = toNewTicket(
       scanned({ date: '2029-01-01', savedAt: new Date('2030-01-01T00:00:00Z') }),

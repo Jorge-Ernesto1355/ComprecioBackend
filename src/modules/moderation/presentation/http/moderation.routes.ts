@@ -21,6 +21,7 @@ const reportSchema = z
 const actionSchema = z
   .object({ kind: z.enum(ACTIONS), productId: text(40), storeKey: text(200), price })
   .strict();
+const wordSchema = z.object({ storeKey: text(200), read: text(120), name: text(120) }).strict();
 const accountSchema = z.union([
   z.object({ role: z.enum(ROLES) }).strict(),
   z.object({ blocked: z.boolean() }).strict(),
@@ -65,6 +66,22 @@ export function moderationRouter(moderate: Moderate) {
     '/moderation/reports',
     usual,
     handle((token) => moderate.reports(token)),
+  );
+  router.get(
+    '/moderation/readings',
+    usual,
+    handle((token) => moderate.readings(token)),
+  );
+  router.get(
+    '/moderation/words',
+    usual,
+    handle((token) => moderate.words(token)),
+  );
+  router.post(
+    '/moderation/words/drop',
+    usual,
+    json,
+    handle(async (token, { body }) => moderate.dropWord(token, parse(wordSchema, body))),
   );
   router.get(
     '/moderation/actions',

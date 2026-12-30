@@ -17,7 +17,7 @@ export class GetCategories {
     });
   }
 
-  async one(slug: string, now = new Date()) {
+  async one(slug: string, now = new Date(), city?: string) {
     const label = CATEGORY_LABELS.get(slug);
     if (!label) throw new CategoryNotFoundError();
     const rows = (await this.repository.listed()).filter(({ name }) => categoryOf(name) === slug);
@@ -25,7 +25,7 @@ export class GetCategories {
     return {
       slug,
       label,
-      products: await this.repository.withBestPrice(rows.slice(0, MAX_PRODUCTS), since),
+      products: await this.repository.withBestPrice(rows.slice(0, MAX_PRODUCTS), since, city),
     };
   }
 }

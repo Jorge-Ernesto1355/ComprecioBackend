@@ -29,6 +29,9 @@ export interface StoreOffer {
   store: string;
   price: number;
   date: string;
+  /** Solo se comparan tiendas de la misma ciudad. */
+  city?: string;
+  cityKey?: string | null;
 }
 
 export const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -92,26 +95,35 @@ export function mostBought(purchases: Purchase[], limit = 5) {
 
 /** `offers` llega de barato a caro. */
 export function cheapestIn(offers: StoreOffer[], limit = 5) {
-  return [...Map.groupBy(offers, (offer) => offer.productId).values()]
-    .flatMap(([best, next]) => {
-      // Se necesitan dos tiendas y una más barata que la otra.
-      if (!best || !next || money(next.price - best.price) <= 0) return [];
-      return [{ best, next, difference: money(next.price - best.price) }];
-    })
-    .sort(
-      (a, b) =>
-        b.best.times - a.best.times ||
-        b.difference - a.difference ||
-        a.best.name.localeCompare(b.best.name),
-    )
-    .slice(0, limit)
-    .map(({ best, next, difference }) => ({
-      productId: best.productId,
-      name: best.name,
-      store: best.store,
-      price: best.price,
-      date: best.date,
-      next: { store: next.store, price: next.price },
-      difference,
-    }));
+  const places = Map.groupBy(offers, (offer) => `${offer.productId}|${offer.cityKey ?? ''}`);
+  const seen = new Set<string>();
+  return (
+    [...places.values()]
+      .flatMap((group) => {
+        const best = group[0];
+        const next = group.find((offer) => offer.store !== best?.store);
+        // Se necesitan dos tiendas y una más barata que la otra.
+        if (!best || !next || money(next.price - best.price) <= 0) return [];
+        return [{ best, next, difference: money(next.price - best.price) }];
+      })
+      .sort(
+        (a, b) =>
+          b.best.times - a.best.times ||
+          b.difference - a.difference ||
+          a.best.name.localeCompare(b.best.name),
+      )
+      // El mismo producto en dos ciudades ocupa un solo lugar: el de más diferencia.
+      .filter(({ best }) => !seen.has(best.productId) && seen.add(best.productId))
+      .slice(0, limit)
+      .map(({ best, next, difference }) => ({
+        productId: best.productId,
+        name: best.name,
+        store: best.store,
+        price: best.price,
+        date: best.date,
+        ...(best.city && { city: best.city }),
+        next: { store: next.store, price: next.price },
+        difference,
+      }))
+  );
 }

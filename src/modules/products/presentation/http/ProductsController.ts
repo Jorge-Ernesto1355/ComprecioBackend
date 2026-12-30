@@ -5,7 +5,20 @@ import type { GetPopularProducts } from '../../application/useCases/GetPopularPr
 import type { GetProductPrices } from '../../application/useCases/GetProductPrices.js';
 import type { SearchProducts } from '../../application/useCases/SearchProducts.js';
 import { CategoryNotFoundError, ProductNotFoundError } from '../../domain/product.js';
-import { categorySchema, productIdSchema, searchQuerySchema } from './products.schemas.js';
+import type { CompareBasket } from '../../application/useCases/CompareBasket.js';
+import type { ProductRepository } from '../../application/ports/ProductRepository.js';
+import { storeKey } from '../../domain/normalize.js';
+import {
+  basketSchema,
+  categorySchema,
+  cityQuerySchema,
+  productIdSchema,
+  searchQuerySchema,
+  storeQuerySchema,
+} from './products.schemas.js';
+
+/** Una ciudad mal escrita no deja sin precios: se ignora. */
+const cityOf = (request: Request) => cityQuerySchema.safeParse(request.query).data?.city;
 
 export class ProductsController {
   constructor(
@@ -13,11 +26,40 @@ export class ProductsController {
     private readonly searchProducts: SearchProducts,
     private readonly getPrices: GetProductPrices,
     private readonly getCategories: GetCategories,
+    private readonly compareBasket: CompareBasket,
+    private readonly repository: Pick<ProductRepository, 'cities' | 'corrections'>,
   ) {}
 
-  popular = (_request: Request, response: Response, next: NextFunction): void => {
+  cities = (_request: Request, response: Response, next: NextFunction): void => {
+    this.repository
+      .cities()
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
+  /** Lo que varias personas corrigieron igual al leer tickets de esa tienda. */
+  names = (request: Request, response: Response, next: NextFunction): void => {
+    const query = storeQuerySchema.safeParse(request.query);
+    const key = query.success && storeKey(query.data.store);
+    if (!key) return next(new AppError('Falta la tienda', 400, 'INVALID_QUERY'));
+    this.repository
+      .corrections(key)
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
+  basket = (request: Request, response: Response, next: NextFunction): void => {
+    const body = basketSchema.safeParse(request.body);
+    if (!body.success) return next(new AppError('La lista no es válida', 400, 'INVALID_BASKET'));
+    this.compareBasket
+      .execute(body.data.items, body.data.city)
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
+  popular = (request: Request, response: Response, next: NextFunction): void => {
     this.getPopular
-      .execute()
+      .execute(new Date(), cityOf(request))
       .then((data) => response.json({ data }))
       .catch(next);
   };
@@ -28,7 +70,7 @@ export class ProductsController {
       return next(new AppError('Escribe entre 2 y 60 caracteres', 400, 'INVALID_QUERY'));
     }
     this.searchProducts
-      .execute(query.data.q)
+      .execute(query.data.q, new Date(), query.data.city)
       .then((data) => response.json({ data }))
       .catch(next);
   };
@@ -44,7 +86,7 @@ export class ProductsController {
     const params = categorySchema.safeParse(request.params);
     if (!params.success) return next(new CategoryNotFoundError());
     this.getCategories
-      .one(params.data.slug)
+      .one(params.data.slug, new Date(), cityOf(request))
       .then((data) => response.json({ data }))
       .catch(next);
   };

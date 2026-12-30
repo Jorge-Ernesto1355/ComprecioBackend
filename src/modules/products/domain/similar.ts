@@ -1,4 +1,5 @@
 import { VARIANTS } from './abbreviations.js';
+import { isMedicine, sameMedicine } from './medicines.js';
 import { isMeasure } from './normalize.js';
 
 const LINKS = new Set(['CON', 'SIN']);
@@ -31,6 +32,7 @@ const matches = (a: string, b: string) =>
 export function similar(a: string, b: string): boolean {
   const first = split(a);
   const second = split(b);
+  if ((isMedicine(a) || isMedicine(b)) && !sameMedicine(a, b)) return false;
   if (first.measure && second.measure && first.measure !== second.measure) return false;
   if (otherSize(first, second) || otherSize(second, first)) return false;
   // La light o sin azúcar no es la regular.

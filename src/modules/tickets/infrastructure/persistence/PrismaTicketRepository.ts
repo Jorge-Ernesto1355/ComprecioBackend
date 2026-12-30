@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { medians } from '@/modules/products/infrastructure/persistence/latestPrices.js';
 import { productKey } from '@/modules/products/domain/normalize.js';
+import { lacksLabel } from '@/modules/products/domain/medicines.js';
 import { ambiguous, lacksSize, longestWords, ownKey } from '@/modules/products/domain/size.js';
 import type { Promo } from '@/modules/products/domain/product.js';
 import { splitKey, splitName } from '@/modules/products/domain/split.js';
@@ -41,6 +42,8 @@ export class PrismaTicketRepository implements TicketRepository {
       date: ticket.purchasedAt?.toISOString().slice(0, 10) ?? null,
       savedAt: ticket.savedAt.toISOString(),
       total: ticket.total?.toNumber() ?? null,
+      ...(ticket.city && { city: ticket.city }),
+      ...(ticket.online && { online: true }),
       items: ticket.items.map((item) => ({
         name: item.name ?? item.product?.name ?? 'Producto sin nombre',
         quantity: item.quantity.toNumber(),
@@ -73,6 +76,7 @@ export class PrismaTicketRepository implements TicketRepository {
 
   /** Sin tamaño escrito y con varias presentaciones conocidas, no se sabe cuál es. */
   private async isAmbiguous(tx: Prisma.TransactionClient, name: string, key: string) {
+    if (lacksLabel(key)) return true;
     if (!lacksSize(key)) return false;
     const known = await tx.product.findMany({
       where: { OR: longestWords(key).map((word) => ({ key: { contains: word } })) },
@@ -169,6 +173,7 @@ export class PrismaTicketRepository implements TicketRepository {
             ticketId: id,
             productId: item.key ? ids.get(item.key) : null,
             name: item.name,
+            readName: item.readName,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             regularPrice: item.regularPrice,

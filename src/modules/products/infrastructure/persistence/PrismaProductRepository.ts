@@ -2,9 +2,12 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { SearchTerms } from '../../domain/normalize.js';
 import type { ProductRepository } from '../../application/ports/ProductRepository.js';
 import { isByKilo, storeLabel } from '../../domain/normalize.js';
-import type { ProductSummary, StoreHistory, StorePrice } from '../../domain/product.js';
+import type { PriceDetail, ProductSummary, StoreHistory } from '../../domain/product.js';
+import { freshSince } from '../../domain/freshness.js';
+import { cityKey } from '../../domain/place.js';
 import { OWN } from '../../domain/size.js';
-import { comparable, credible, latestPrices, medians, published } from './latestPrices.js';
+import { learnedWords } from './learnedWords.js';
+import { comparable, credible, latestPrices, medians, place, published } from './latestPrices.js';
 
 type Row = { id: string; name: string; key: string };
 
@@ -36,7 +39,7 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 export class PrismaProductRepository implements ProductRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async popular(since: string, limit: number) {
+  async popular(since: string, limit: number, city?: string) {
     // shortcut: cuenta toda la tabla en cada consulta; con millones de renglones, guardar el conteo.
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, p.key FROM "Product" p
@@ -45,10 +48,10 @@ export class PrismaProductRepository implements ProductRepository {
       GROUP BY p.id
       ORDER BY count(DISTINCT i."ticketId") DESC, p.name, p.key
       LIMIT ${limit}`;
-    return this.withBestPrice(rows, since);
+    return this.withBestPrice(rows, since, city);
   }
 
-  async search(terms: SearchTerms, since: string, limit: number, typos = false) {
+  async search(terms: SearchTerms, since: string, limit: number, typos = false, city?: string) {
     const matches = typos ? resembles : contains;
     const words = Prisma.join(
       terms.words.map((forms) => Prisma.sql`(${Prisma.join(forms.map(matches), ' OR ')})`),
@@ -63,7 +66,7 @@ export class PrismaProductRepository implements ProductRepository {
         (SELECT count(DISTINCT i."ticketId") FROM "TicketItem" i WHERE i."productId" = p.id AND NOT i."needsReview") DESC,
         p.name, p.key
       LIMIT ${limit}`;
-    return this.withBestPrice(rows, since);
+    return this.withBestPrice(rows, since, city);
   }
 
   find(id: string) {
@@ -74,25 +77,62 @@ export class PrismaProductRepository implements ProductRepository {
     });
   }
 
-  async prices(id: string): Promise<StorePrice[]> {
+  many(ids: string[]) {
+    return this.prisma.product.findMany({
+      where: {
+        id: { in: ids },
+        hiddenBy: null,
+        NOT: { key: { contains: OWN } },
+        items: { some: { needsReview: false } },
+      },
+      select: { id: true, name: true, key: true },
+    });
+  }
+
+  async prices(id: string): Promise<PriceDetail[]> {
     const rows = await latestPrices(this.prisma, [id]);
-    return rows.map(published);
+    return rows.map((row) => ({ ...published(row), people: row.people }));
+  }
+
+  cities() {
+    return this.prisma.$queryRaw<{ city: string; tickets: number }[]>`
+      SELECT mode() WITHIN GROUP (ORDER BY t.city) AS city, count(*)::int AS tickets
+      FROM "Ticket" t
+      WHERE t."cityKey" IS NOT NULL AND EXISTS (
+        SELECT 1 FROM "TicketItem" i WHERE i."ticketId" = t.id AND i."productId" IS NOT NULL
+          AND ${comparable})
+      GROUP BY t."cityKey" ORDER BY tickets DESC, city LIMIT 200`;
+  }
+
+  async corrections(store: string) {
+    return (await learnedWords(this.prisma, store)).map(({ read, name }) => ({ read, name }));
   }
 
   async history(id: string, since: string, until: string): Promise<StoreHistory[]> {
     const rows = await this.prisma.$queryRaw<
-      { storeKey: string; store: string; date: string; price: number }[]
+      {
+        storeKey: string;
+        store: string;
+        place: string;
+        city: string | null;
+        online: boolean;
+        date: string;
+        price: number;
+      }[]
     >`
-      SELECT DISTINCT ON (t.day, t."storeKey") t."storeKey", t."storeName" AS store,
+      SELECT DISTINCT ON (t.day, t."storeKey", ${place}) t."storeKey", t."storeName" AS store,
+        ${place} AS place, t.city, t.online,
         t.day::text AS date, i."unitPrice"::float8 AS price
       FROM "TicketItem" i JOIN "Ticket" t ON t.id = i."ticketId"
       LEFT JOIN (${medians(Prisma.sql`${id}`)}) med ON med."productId" = i."productId"
       WHERE i."productId" = ${id} AND ${comparable} AND ${credible}
         AND t.day BETWEEN ${since}::date AND ${until}::date
-      ORDER BY t.day, t."storeKey", t."savedAt" DESC, i."unitPrice"`;
-    return [...Map.groupBy(rows, (row) => row.storeKey).values()]
+      ORDER BY t.day, t."storeKey", ${place}, t."savedAt" DESC, i."unitPrice"`;
+    return [...Map.groupBy(rows, (row) => `${row.storeKey}|${row.place}`).values()]
       .map((list) => ({
         store: storeLabel(list.at(-1)!.store),
+        ...(list[0]!.city && { city: list[0]!.city }),
+        ...(list[0]!.online && { online: true as const }),
         points: list.map(({ date, price }) => ({ date, price })),
       }))
       .sort((a, b) => b.points.length - a.points.length || a.store.localeCompare(b.store));
@@ -128,11 +168,16 @@ export class PrismaProductRepository implements ProductRepository {
       LIMIT ${limit}`;
   }
 
-  latest(ids: string[]) {
-    return latestPrices(this.prisma, ids);
+  async latest(ids: string[]) {
+    return (await latestPrices(this.prisma, ids)).map((row) => ({
+      ...published(row),
+      productId: row.productId,
+      storeKey: row.storeKey,
+    }));
   }
 
-  async withBestPrice(rows: Row[], since: string): Promise<ProductSummary[]> {
+  async withBestPrice(rows: Row[], since: string, city?: string): Promise<ProductSummary[]> {
+    const wanted = cityKey(city);
     const prices = await latestPrices(
       this.prisma,
       rows.map((row) => row.id),
@@ -140,7 +185,10 @@ export class PrismaProductRepository implements ProductRepository {
     );
     return rows.map(({ id, name, key }) => {
       // Vienen de barato a caro: el primero de cada producto es el mejor.
-      const best = prices.find((price) => price.productId === id);
+      const from = freshSince(name, since);
+      const own = prices.filter((price) => price.productId === id && price.date >= from);
+      // Primero lo de su ciudad; si ahí no hay, lo de otra se enseña con su nombre.
+      const best = (wanted && own.find((price) => price.cityKey === wanted)) || own[0];
       return {
         id,
         name,
