@@ -41,6 +41,31 @@ describe('canasta', () => {
     expect(result.stores.find((s) => s.store === 'Soriana')!.old).toEqual(['leche']);
   });
 
+  it('solo dice cuál es la más barata dentro de un mismo lugar', () => {
+    const at = (store: string, value: number, extra: object) => [
+      price(store, 'leche', value, extra),
+      price(store, 'arroz', value, extra),
+    ];
+    const tijuana = at('Soriana', 10, { city: 'Tijuana, B.C.' });
+    const culiacan = [
+      ...at('Ley', 20, { city: 'Culiacán, Sin.' }),
+      ...at('Chedraui', 30, { city: 'CULIACAN SIN' }),
+    ];
+    expect(compareBasket(items, [...tijuana, ...culiacan]).cheapest).toBeNull();
+    // Sin ciudad en el ticket o en línea aparece, pero no gana.
+    const doubtful = [...at('Oxxo', 1, {}), ...at('Walmart', 2, { online: true }), ...culiacan];
+    const result = compareBasket(items, doubtful, 'culiacan sin');
+    expect(result.stores[result.cheapest!]!.store).toBe('Ley');
+  });
+
+  it('junta la misma ciudad escrita de dos formas', () => {
+    const result = compareBasket(items, [
+      price('Ley', 'leche', 20, { city: 'Culiacán, Sin.' }),
+      price('Ley', 'arroz', 30, { city: 'CULIACAN SIN' }),
+    ]);
+    expect(result.stores).toHaveLength(1);
+  });
+
   it('avisa del precio con membresía y no mezcla ciudades ni la tienda en línea', () => {
     const result = compareBasket(items, [
       price('Sams', 'leche', 20, { promo: 'socio', city: 'Culiacán' }),

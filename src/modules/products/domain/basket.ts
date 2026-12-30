@@ -1,5 +1,7 @@
 /** Cuánto cuesta la misma lista en cada tienda, sin esconder lo que le falta. */
 
+import { cityKey } from './place.js';
+
 export interface BasketItem {
   productId: string;
   name: string;
@@ -26,18 +28,22 @@ const CONDITIONAL = new Set(['socio', 'mayoreo', '2x1', '3x2', '4x3', 'segundo',
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 const placeOf = (price: BasketPrice) =>
-  [price.storeKey, price.city ?? '', price.online ? 'en línea' : ''].join('|');
+  [price.storeKey, cityKey(price.city) ?? '', price.online ? 'en línea' : ''].join('|');
 
-export function compareBasket(items: BasketItem[], prices: BasketPrice[]) {
+export function compareBasket(
+  items: BasketItem[],
+  prices: BasketPrice[],
+  city: string | null = null,
+) {
   const stores = [...Map.groupBy(prices, placeOf).values()].map((own) => {
     const found = items.flatMap((item) => {
       const price = own.find((one) => one.productId === item.productId);
       return price ? [{ item, price }] : [];
     });
-    const [{ store, city, online }] = own as [BasketPrice];
+    const [{ store, city: where, online }] = own as [BasketPrice];
     return {
       store,
-      ...(city && { city }),
+      ...(where && { city: where }),
       ...(online && { online }),
       total: money(found.reduce((sum, { item, price }) => sum + price.price * item.quantity, 0)),
       found: found.length,
@@ -55,10 +61,15 @@ export function compareBasket(items: BasketItem[], prices: BasketPrice[]) {
   });
   // Primero a la que menos le falta: a una lista incompleta le cuesta menos porque le faltan cosas.
   stores.sort((a, b) => b.found - a.found || a.total - b.total || a.store.localeCompare(b.store));
-  const complete = stores.filter((one) => one.complete && !one.old.length);
+  const wanted = cityKey(city);
+  const complete = stores.filter(
+    (one) =>
+      one.complete && !one.old.length && (!wanted || (!one.online && cityKey(one.city) === wanted)),
+  );
+  const places = new Set(complete.map((one) => `${cityKey(one.city) ?? ''}|${!!one.online}`));
   return {
     stores,
-    /** Solo una canasta completa y vigente puede ser la más barata, y contra otra igual. */
-    cheapest: complete.length > 1 ? stores.indexOf(complete[0]!) : null,
+    /** Solo gana una canasta completa y vigente, contra otra igual del mismo lugar. */
+    cheapest: complete.length > 1 && places.size === 1 ? stores.indexOf(complete[0]!) : null,
   };
 }

@@ -29,7 +29,7 @@ export class CompareBasket {
       if (city && price.city && cityKey(price.city) !== cityKey(city)) return [];
       return [{ ...price, old: price.date < freshSince(names.get(price.productId)!, since) }];
     });
-    const result = compareBasket(known, prices);
+    const result = compareBasket(known, prices, city);
     // Otros que podrían servir: se enseñan, nunca se suman solos.
     const missing = new Set(result.stores.flatMap((store) => store.missing));
     const substitutes = await Promise.all(

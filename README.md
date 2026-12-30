@@ -32,23 +32,27 @@ El frontend usa `NEXT_PUBLIC_API_URL` (por defecto `http://localhost:4000`).
 
 Las respuestas van en `{ data }` y los errores en `{ error: { statusCode, code, message } }`.
 
-| Método y ruta                           | Qué hace                                                                     |
-| --------------------------------------- | ---------------------------------------------------------------------------- |
-| `GET /health`                           | Estado del servidor                                                          |
-| `POST /api/v1/tickets`                  | Guarda un ticket (`x-device-token`); repetir el mismo `clientId` no duplica  |
-| `GET /api/v1/tickets`                   | Los tickets de ese teléfono, para recuperarlos (`x-device-token`)            |
-| `POST /api/v1/tickets/check`            | Renglones con el precio cambiado de lugar; no guarda nada (`x-device-token`) |
-| `DELETE /api/v1/tickets/:id`            | Borra un ticket propio por `clientId`; repetirlo no falla (`x-device-token`) |
-| `GET /api/v1/home`                      | Mes actual, `firstMonth`, `lastMonth`, compras y precios (`x-device-token`)  |
-| `GET /api/v1/home/month?month=`         | Resumen de un mes `AAAA-MM` no futuro (`x-device-token`)                     |
-| `GET /api/v1/products/popular`          | Los 5 más escaneados                                                         |
-| `GET /api/v1/products/search?q=`        | Búsqueda por nombre, también a medias o con una letra mal                    |
-| `GET /api/v1/products/categories`       | Categorías que tienen productos                                              |
-| `GET /api/v1/products/categories/:slug` | Productos de una categoría                                                   |
-| `GET /api/v1/products/:id/prices`       | Último precio por tienda y hasta 5 parecidos (`similar`)                     |
-| `/api/v1/account`                       | Crear, ver, entrar, salir, recuperar, cambiar contraseña y borrar            |
-| `POST /api/v1/reports`                  | Reporta un precio (`x-device-token`)                                         |
-| `/api/v1/moderation`                    | Reportes, acciones, deshacer y cuentas; pide permiso                         |
+| Método y ruta                               | Qué hace                                                                                |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /health`                               | Estado del servidor                                                                     |
+| `POST /api/v1/tickets`                      | Guarda un ticket (`x-device-token`); repetir el mismo `clientId` no duplica             |
+| `GET /api/v1/tickets`                       | Los tickets de ese teléfono, para recuperarlos (`x-device-token`)                       |
+| `POST /api/v1/tickets/check`                | Renglones con el precio cambiado de lugar; no guarda nada (`x-device-token`)            |
+| `DELETE /api/v1/tickets/:id`                | Borra un ticket propio por `clientId`; repetirlo no falla (`x-device-token`)            |
+| `GET /api/v1/home`                          | Mes actual, `firstMonth`, `lastMonth`, compras y precios (`x-device-token`)             |
+| `GET /api/v1/home/month?month=`             | Resumen de un mes `AAAA-MM` no futuro (`x-device-token`)                                |
+| `GET /api/v1/products/popular`              | Los 5 más escaneados                                                                    |
+| `GET /api/v1/products/search?q=`            | Búsqueda por nombre, también a medias o con una letra mal                               |
+| `GET /api/v1/products/categories`           | Categorías que tienen productos                                                         |
+| `GET /api/v1/products/categories/:slug`     | Productos de una categoría                                                              |
+| `GET /api/v1/products/:id/prices`           | Último precio por tienda, ciudad y canal, con `people` y `freshDays`; hasta 5 parecidos |
+| `GET /api/v1/products/cities`               | Ciudades con precios. `popular`, `search` y categorías aceptan `?city=`                 |
+| `GET /api/v1/products/names?store=`         | Nombres aprendidos de una tienda                                                        |
+| `POST /api/v1/products/basket`              | Total de una lista en cada tienda, con lo que falta                                     |
+| `GET /api/v1/moderation/readings`, `/words` | Cadenas que quizá cambiaron su ticket y nombres aprendidos; pide permiso                |
+| `/api/v1/account`                           | Crear, ver, entrar, salir, recuperar, cambiar contraseña y borrar                       |
+| `POST /api/v1/reports`                      | Reporta un precio (`x-device-token`)                                                    |
+| `/api/v1/moderation`                        | Reportes, acciones, deshacer y cuentas; pide permiso                                    |
 
 `x-device-token` son 32 bytes aleatorios en base64url que genera el teléfono.
 
