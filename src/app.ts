@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -27,6 +28,12 @@ export function createApp(env: Env, prisma: PrismaClient) {
   app.set('trust proxy', env.environment === 'local' ? false : 1);
 
   app.use(requestLogger);
+  app.use(compression());
+  // Nada se guarda en cachés compartidas, salvo las rutas públicas que digan lo contrario.
+  app.use('/api/v1', (_request, response, next) => {
+    response.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
   app.use(cors({ origin: env.trustedOrigins, maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS }));
   app.use(helmet());
   app.use(trustedOriginGuard(env.trustedOrigins));
