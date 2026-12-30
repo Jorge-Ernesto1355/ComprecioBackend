@@ -1338,6 +1338,45 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     });
   });
 
+  it('las insignias cuentan aportes correctos, no cuántos se suben', async () => {
+    const me = newToken();
+    const city = { city: 'Los Mochis, Sin.' };
+    const good = (price: number, extra: object = {}) =>
+      ticket('Ley', [item('ARROZ SOS 900G', price)], { total: price, ...city, ...extra });
+    const mine = async () => (await get('/achievements', me)).body.data;
+    const have = async () => (await mine()).badges.map((badge: { have: number }) => badge.have);
+
+    expect(await mine()).toMatchObject({ weeks: 0 });
+    // No cuadra, no dice tienda, o tiene un renglón dudoso: no suma.
+    await post(me, good(30, { total: 99 }));
+    await post(me, { ...good(30), store: null });
+    await post(
+      me,
+      ticket('Ley', [item('ARROZ SOS 900G', 30, { needsReview: true })], { total: 30 }),
+    );
+    expect(await have()).toEqual([0, 0, 0, 0, 0]);
+
+    await post(me, good(30));
+    // El mismo ticket otra vez cuenta una.
+    await post(me, good(30));
+    expect(await have()).toEqual([1, 1, 1, 0, 1]);
+    expect(await mine()).toMatchObject({ weeks: 1 });
+
+    // Otro precio no confirma; el mismo precio de otra persona, sí.
+    await post(newToken(), good(31));
+    expect((await have())[3]).toBe(0);
+    await post(newToken(), good(30));
+    expect((await have())[3]).toBe(1);
+
+    // Lo que moderación oculta deja de contar.
+    await prisma.ticketItem.updateMany({
+      where: { ticket: { device: { tokenHash: createHash('sha256').update(me).digest('hex') } } },
+      data: { hiddenBy: 'prueba' },
+    });
+    expect(await have()).toEqual([0, 0, 0, 0, 0]);
+    expect((await get('/achievements')).status).toBe(401);
+  });
+
   it('frena demasiados envíos desde la misma IP', async () => {
     let status = 0;
     for (let i = 0; i < 31 && status !== 429; i += 1) status = (await post(null, {})).status;

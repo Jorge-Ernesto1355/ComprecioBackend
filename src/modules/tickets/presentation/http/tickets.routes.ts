@@ -32,6 +32,7 @@ export function ticketsRouter(prisma: PrismaClient) {
   router.get('/tickets', rateLimit(10, 60_000), controller.list);
   router.delete('/tickets/:clientId', rateLimit(30, 60_000), controller.remove);
   router.get('/home', rateLimit(120, 60_000), controller.home);
+  router.get('/achievements', rateLimit(60, 60_000), controller.achievements);
   router.get('/home/month', rateLimit(120, 60_000), controller.month);
   return router;
 }

@@ -70,6 +70,14 @@ export class TicketsController {
       .catch(next);
   };
 
+  achievements = (request: Request, response: Response, next: NextFunction): void => {
+    response.setHeader('Cache-Control', 'no-store');
+    this.getHome
+      .achievements(request.get('x-device-token'))
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
   month = (request: Request, response: Response, next: NextFunction): void => {
     response.setHeader('Cache-Control', 'no-store');
     const query = monthQuerySchema.safeParse(request.query);

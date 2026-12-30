@@ -2,6 +2,7 @@ import { RECENT_DAYS } from '@/modules/products/domain/product.js';
 import { AppError } from '@/shared/errors/app-error.js';
 import { addDays, businessDay, monthRange } from '@/shared/time/business-day.js';
 import { hashDeviceToken } from '../../domain/deviceToken.js';
+import { achievements } from '../../domain/achievements.js';
 import { cheapestIn, monthSummary, mostBought } from '../../domain/home.js';
 import type { HomeRepository } from '../ports/HomeRepository.js';
 
@@ -34,6 +35,11 @@ export class GetHome {
     const current = today.slice(0, 7);
     if (month > current) throw new AppError('El mes no es válido', 400, 'INVALID_MONTH');
     return this.summary(device, month === current ? today : `${month}-01`);
+  }
+
+  async achievements(token: string | undefined, now = new Date()) {
+    const data = await this.repository.contributions(hashDeviceToken(token));
+    return achievements(data, businessDay(now));
   }
 
   /** `day` es hoy para el mes en curso y el día 1 para uno pasado. */

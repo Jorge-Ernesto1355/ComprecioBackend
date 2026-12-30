@@ -1,3 +1,4 @@
+import type { Contributions } from '../../domain/achievements.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
 
 export interface HomeQuery {
@@ -20,4 +21,6 @@ export interface HomeRepository {
   purchases(tokenHash: string, limit: number): Promise<Purchase[]>;
   /** Último precio por tienda desde `since` de lo que este teléfono compró, de barato a caro. */
   offers(tokenHash: string, since: string): Promise<StoreOffer[]>;
+  /** Lo que esta persona ha aportado bien, para sus insignias. */
+  contributions(tokenHash: string): Promise<Contributions>;
 }

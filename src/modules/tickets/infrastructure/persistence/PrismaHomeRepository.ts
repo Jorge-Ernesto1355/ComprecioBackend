@@ -7,7 +7,9 @@ import {
   latestPrices,
   medians,
 } from '@/modules/products/infrastructure/persistence/latestPrices.js';
+import { TIMEZONE } from '@/shared/time/business-day.js';
 import type { HomeQuery, HomeRepository } from '../../application/ports/HomeRepository.js';
+import type { Contributions } from '../../domain/achievements.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
 
 /** Los teléfonos de la misma persona: el suyo y los demás de su cuenta. `d` es Device. */
@@ -136,5 +138,48 @@ export class PrismaHomeRepository implements HomeRepository {
       if (date < freshSince(product.name, since)) return [];
       return [{ ...product, store, price, date, cityKey, ...(city && { city }) }];
     });
+  }
+
+  async contributions(tokenHash: string): Promise<Contributions> {
+    const [row] = await this.prisma.$queryRaw<Contributions[]>`
+      WITH mine AS (
+        SELECT t.id, t."storeKey", t.day, t.total, t."cityKey", t."createdAt"
+        FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
+        WHERE ${mine(tokenHash)} AND t."storeKey" IS NOT NULL
+      ),
+      -- Cuadra con lo impreso y moderación no le ocultó nada.
+      verified AS (
+        SELECT m.* FROM mine m JOIN "TicketItem" i ON i."ticketId" = m.id
+        WHERE m.total > 0
+        GROUP BY m.id, m."storeKey", m.day, m.total, m."cityKey", m."createdAt"
+        HAVING abs(sum(i.total) - m.total) <= 0.01
+          AND bool_and(i."hiddenBy" IS NULL AND NOT i."needsReview")
+      ),
+      prices AS (
+        SELECT DISTINCT i."productId", t."storeKey", t."cityKey", i."unitPrice", t.day
+        FROM verified t JOIN "TicketItem" i ON i."ticketId" = t.id
+        WHERE i."productId" IS NOT NULL AND i."unitPrice" > 0
+      )
+      SELECT
+        -- El mismo ticket subido dos veces cuenta una.
+        (SELECT count(DISTINCT ("storeKey", day, total))::int FROM verified) AS verified,
+        (SELECT count(DISTINCT (p."productId", p."storeKey"))::int FROM prices p
+          WHERE EXISTS (
+            SELECT 1 FROM "TicketItem" i
+            JOIN "Ticket" t ON t.id = i."ticketId"
+            JOIN "Device" d ON d.id = t."deviceId"
+            WHERE i."productId" = p."productId" AND i."unitPrice" = p."unitPrice"
+              AND t."storeKey" = p."storeKey" AND t."cityKey" IS NOT DISTINCT FROM p."cityKey"
+              AND t.day BETWEEN p.day - 14 AND p.day + 14
+              AND ${comparable} AND NOT (${mine(tokenHash)})
+          )) AS confirmed,
+        (SELECT count(DISTINCT "productId")::int FROM prices WHERE "cityKey" IS NOT NULL)
+          AS "cityProducts",
+        -- La hora del servidor: la fecha del ticket se puede escribir.
+        (SELECT coalesce(array_agg(week ORDER BY week DESC), '{}') FROM (
+          SELECT DISTINCT date_trunc('week',
+            "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${TIMEZONE})::date::text AS week
+          FROM verified) w) AS weeks`;
+    return row!;
   }
 }
