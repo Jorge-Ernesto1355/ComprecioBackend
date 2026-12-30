@@ -29,7 +29,7 @@ const swapped = (word: string) =>
 const contains = (word: string) => Prisma.sql`p.key LIKE ${`%${escapeLike(word)}%`}`;
 
 /** Los nombres con duda solo los ve quien los compró, desde su inicio. */
-const shared = Prisma.sql`p.key NOT LIKE ${`%${OWN}%`}`;
+const shared = Prisma.sql`(p.key NOT LIKE ${`%${OWN}%`} AND p."hiddenBy" IS NULL)`;
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 
@@ -69,7 +69,7 @@ export class PrismaProductRepository implements ProductRepository {
   find(id: string) {
     // Un nombre que solo se leyó con dudas no se publica.
     return this.prisma.product.findFirst({
-      where: { id, items: { some: { needsReview: false } } },
+      where: { id, hiddenBy: null, items: { some: { needsReview: false } } },
       select: { id: true, name: true, key: true },
     });
   }

@@ -20,6 +20,14 @@ export const STORE_DAYS = 14;
 export const STORE_MIN_RATIO = 0.6;
 export const STORE_MAX_RATIO = 1.6;
 
+/**
+ * Los primeros `FIRST_VOTES` que coinciden fijan el precio conocido. Para moverlo lejos hacen falta
+ * el doble de personas y en días distintos: varias cuentas de acuerdo en una tarde no bastan.
+ */
+export const FIRST_VOTES = 3;
+export const CHANGE_VOTES = 2;
+export const CHANGE_DAYS = 3;
+
 /** Lo que hay que cumplir para pagar el precio de oferta. */
 export const PROMOS = ['2x1', '3x2', '4x3', 'segundo', 'socio', 'mayoreo', 'combo'] as const;
 export type Promo = (typeof PROMOS)[number];
