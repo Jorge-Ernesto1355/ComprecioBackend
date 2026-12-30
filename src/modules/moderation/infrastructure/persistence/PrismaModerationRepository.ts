@@ -190,8 +190,16 @@ export class PrismaModerationRepository implements ModerationRepository {
       });
       if (blocked) {
         await this.mute(tx, id, [{ id: '', accountId: account.id }]);
-      } else if (account.mutedBy) {
-        await this.restore(tx, account.mutedBy);
+      } else {
+        // Solo lo de su bloqueo: si además se le silenció, eso sigue.
+        const block = await this.openBlock(tx, username);
+        if (block) {
+          await tx.moderationAction.update({
+            where: { id: block },
+            data: { undoneAt: new Date(), undoneBy: moderator },
+          });
+          await this.restore(tx, block);
+        }
       }
       return true;
     }, SLOW);
@@ -218,13 +226,32 @@ export class PrismaModerationRepository implements ModerationRepository {
     });
   }
 
+  /** El bloqueo vigente de una cuenta. */
+  private async openBlock(tx: Prisma.TransactionClient, username: string) {
+    const found = await tx.moderationAction.findFirst({
+      where: { kind: 'block', detail: username, undoneAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    return found?.id;
+  }
+
   /** Cada cosa oculta recuerda qué acción la ocultó: solo vuelve lo de esta. */
   private async restore(tx: Prisma.TransactionClient, action: string) {
+    const stillBlocked = await tx.account.findMany({
+      where: { mutedBy: action, blockedAt: { not: null } },
+      select: { id: true, username: true },
+    });
     const [where, data] = [{ hiddenBy: action }, { hiddenBy: null }];
     await tx.ticketItem.updateMany({ where, data });
     await tx.product.updateMany({ where, data });
     await tx.device.updateMany({ where: { mutedBy: action }, data: { mutedBy: null } });
     await tx.account.updateMany({ where: { mutedBy: action }, data: { mutedBy: null } });
+    // Lo que esta acción ya tenía oculto cuando se bloqueó la cuenta ahora lo oculta el bloqueo.
+    for (const { id, username } of stillBlocked) {
+      const block = await this.openBlock(tx, username);
+      if (block) await this.mute(tx, block, [{ id: '', accountId: id }]);
+    }
   }
 }
 

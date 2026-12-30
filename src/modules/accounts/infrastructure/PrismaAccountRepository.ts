@@ -117,6 +117,13 @@ export class PrismaAccountRepository implements AccountRepository {
       where: { tokenHash, OR: [{ accountId: null }, { accountId }] },
       data: { accountId, signedInAt: now, ...(mutedBy && { mutedBy }) },
     });
+    // Lo que este teléfono ya había subido corre la misma suerte que la cuenta.
+    if (count && mutedBy) {
+      await tx.ticketItem.updateMany({
+        where: { ticket: { device: { tokenHash } }, hiddenBy: null },
+        data: { hiddenBy: mutedBy },
+      });
+    }
     return count > 0;
   }
 }
