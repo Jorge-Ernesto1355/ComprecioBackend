@@ -27,6 +27,8 @@ describe('casos de uso de tickets', () => {
       purchases: vi.fn(async () => []),
       offers: vi.fn(async () => []),
       contributions: vi.fn(),
+      review: vi.fn(),
+      usual: vi.fn(),
     };
     const home = await new GetHome(repository).execute(token, new Date('2026-04-01T03:00:00Z'));
     expect(repository.month).toHaveBeenCalledWith(hash, {
@@ -52,6 +54,8 @@ describe('casos de uso de tickets', () => {
       purchases: vi.fn(),
       offers: vi.fn(),
       contributions: vi.fn(),
+      review: vi.fn(),
+      usual: vi.fn(),
     };
     const home = new GetHome(repository);
     const now = new Date('2026-04-01T03:00:00Z'); // 31 de marzo en Mazatlán

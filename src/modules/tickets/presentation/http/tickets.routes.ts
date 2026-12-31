@@ -31,6 +31,8 @@ export function ticketsRouter(prisma: PrismaClient) {
   router.post('/tickets/check', rateLimit(30, 60_000), known, body, controller.check);
   router.get('/tickets', rateLimit(10, 60_000), controller.list);
   router.delete('/tickets/:clientId', rateLimit(30, 60_000), controller.remove);
+  router.get('/tickets/:clientId/review', rateLimit(60, 60_000), controller.review);
+  router.get('/usual', rateLimit(60, 60_000), controller.usual);
   router.get('/home', rateLimit(120, 60_000), controller.home);
   router.get('/achievements', rateLimit(60, 60_000), controller.achievements);
   router.get('/home/month', rateLimit(120, 60_000), controller.month);

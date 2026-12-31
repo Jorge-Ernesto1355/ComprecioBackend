@@ -11,6 +11,7 @@ import { TIMEZONE } from '@/shared/time/business-day.js';
 import type { HomeQuery, HomeRepository } from '../../application/ports/HomeRepository.js';
 import type { Contributions } from '../../domain/achievements.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
+import type { PastLine, ReviewData, ReviewLine } from '../../domain/review.js';
 
 /** Los teléfonos de la misma persona: el suyo y los demás de su cuenta. `d` es Device. */
 const mine = (tokenHash: string) => Prisma.sql`d.id IN (
@@ -138,6 +139,57 @@ export class PrismaHomeRepository implements HomeRepository {
       if (date < freshSince(product.name, since)) return [];
       return [{ ...product, store, price, date, cityKey, ...(city && { city }) }];
     });
+  }
+
+  async review(tokenHash: string, clientId: string): Promise<ReviewData | null> {
+    const [ticket] = await this.prisma.$queryRaw<
+      (Pick<ReviewData, 'day' | 'storeKey' | 'cityKey' | 'online'> & { id: string })[]
+    >`
+      SELECT t.id, t.day::text AS day, t."storeKey", t."cityKey", t.online
+      FROM "Ticket" t JOIN "Device" d ON d.id = t."deviceId"
+      WHERE ${mine(tokenHash)} AND t."clientId" = ${clientId}
+      LIMIT 1`;
+    if (!ticket) return null;
+    const { id, ...where } = ticket;
+    const offer = Prisma.sql`(coalesce(i."regularPrice" > i."unitPrice", false) OR i.promo IS NOT NULL)`;
+    const usable = Prisma.sql`NOT i."needsReview" AND i."unitPrice" > 0`;
+    const lines = await this.prisma.$queryRaw<ReviewLine[]>`
+      SELECT i."productId", p.name, i.quantity::float8 AS quantity,
+        i."unitPrice"::float8 AS price, ${offer} AS offer
+      FROM "TicketItem" i JOIN "Product" p ON p.id = i."productId"
+      WHERE i."ticketId" = ${id} AND ${usable}
+      ORDER BY i.id`;
+    const ids = [...new Set(lines.map((line) => line.productId))];
+    if (!ids.length) return { ...where, lines, prices: [], past: [] };
+    const [prices, past] = await Promise.all([
+      latestPrices(this.prisma, ids),
+      this.prisma.$queryRaw<PastLine[]>`
+        SELECT i."productId", i."ticketId", i.quantity::float8 AS quantity,
+          i."unitPrice"::float8 AS price, ${offer} AS offer, t.day::text AS date,
+          t."storeKey", t."cityKey", t.online
+        FROM "TicketItem" i
+        JOIN "Ticket" t ON t.id = i."ticketId"
+        JOIN "Device" d ON d.id = t."deviceId"
+        WHERE ${mine(tokenHash)} AND i."productId" IN (${Prisma.join(ids)}) AND ${usable}
+          AND t.day < ${where.day}::date
+        ORDER BY t.day DESC, t."savedAt" DESC, i.id`,
+    ]);
+    return { ...where, lines, prices, past };
+  }
+
+  usual(tokenHash: string) {
+    return this.prisma.$queryRaw<{ productId: string; name: string; times: number }[]>`
+      SELECT p.id AS "productId", p.name, count(DISTINCT t.id)::int AS times
+      FROM "TicketItem" i
+      JOIN "Ticket" t ON t.id = i."ticketId"
+      JOIN "Device" d ON d.id = t."deviceId"
+      JOIN "Product" p ON p.id = i."productId"
+      WHERE ${mine(tokenHash)} AND NOT i."needsReview" AND i."unitPrice" > 0
+        AND p."hiddenBy" IS NULL
+      GROUP BY p.id
+      HAVING count(DISTINCT t.id) >= 2
+      ORDER BY times DESC, max(t.day) DESC, p.name, p.id
+      LIMIT 30`;
   }
 
   async contributions(tokenHash: string): Promise<Contributions> {

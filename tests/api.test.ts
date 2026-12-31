@@ -1253,6 +1253,44 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     });
   });
 
+  it('revisa un ticket propio y arma lo que se compra seguido', async () => {
+    const me = newToken();
+    const city = { city: 'Culiacán, Sin.' };
+    const basket = (rice: number, milk: number) => [
+      item('ARROZ SOS 900G', rice),
+      item('LECHE LALA 1L', milk),
+    ];
+    await post(newToken(), ticket('Soriana', basket(20, 40), city));
+    await post(newToken(), ticket('Chedraui', basket(5, 5), { city: 'Tijuana, B.C.' }));
+    await post(me, ticket('Ley', basket(30, 24), { ...city, date: addDays(today, -10) }));
+    const now = ticket('Ley', basket(30, 30), city);
+    await post(me, now);
+
+    const { body } = await get(`/tickets/${now.clientId}/review`, me);
+    expect(body.data).toEqual({
+      products: 2,
+      compared: 2,
+      cheaper: {
+        store: 'Soriana',
+        saving: 10,
+        items: [expect.objectContaining({ name: 'ARROZ SOS 900G', paid: 30, price: 20 })],
+      },
+      rises: [expect.objectContaining({ amount: 6, since: addDays(today, -10) })],
+    });
+    expect((await get(`/tickets/${now.clientId}/review`, newToken())).status).toBe(404);
+    expect((await get('/tickets/a.b/review', me)).status).toBe(400);
+    expect((await get(`/tickets/${now.clientId}/review`)).status).toBe(401);
+
+    const usual = (await get('/usual', me)).body.data;
+    expect(usual.map((one: { name: string; times: number }) => [one.name, one.times])).toEqual([
+      ['ARROZ SOS 900G', 2],
+      ['LECHE LALA 1L', 2],
+    ]);
+    await prisma.product.update({ where: { id: usual[0].productId }, data: { hiddenBy: 'x' } });
+    expect((await get('/usual', me)).body.data).toHaveLength(1);
+    expect((await get('/usual', newToken())).body.data).toEqual([]);
+  });
+
   it('dos dosis de una medicina nunca se unen ni se sugieren', async () => {
     const items = [
       item('PARACETAMOL 500MG 10 TAB', 20),

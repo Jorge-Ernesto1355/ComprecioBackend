@@ -1,5 +1,6 @@
 import type { Contributions } from '../../domain/achievements.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
+import type { ReviewData } from '../../domain/review.js';
 
 export interface HomeQuery {
   /** Mes que se resume: [start, end). */
@@ -23,4 +24,8 @@ export interface HomeRepository {
   offers(tokenHash: string, since: string): Promise<StoreOffer[]>;
   /** Lo que esta persona ha aportado bien, para sus insignias. */
   contributions(tokenHash: string): Promise<Contributions>;
+  /** Lo necesario para revisar un ticket propio; null si no es de esta persona. */
+  review(tokenHash: string, clientId: string): Promise<ReviewData | null>;
+  /** Lo que compró en 2 o más tickets, del más frecuente al menos; como máximo 30. */
+  usual(tokenHash: string): Promise<{ productId: string; name: string; times: number }[]>;
 }

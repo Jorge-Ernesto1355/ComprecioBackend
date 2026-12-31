@@ -4,6 +4,7 @@ import { addDays, businessDay, monthRange } from '@/shared/time/business-day.js'
 import { hashDeviceToken } from '../../domain/deviceToken.js';
 import { achievements } from '../../domain/achievements.js';
 import { cheapestIn, monthSummary, mostBought } from '../../domain/home.js';
+import { reviewTicket } from '../../domain/review.js';
 import type { HomeRepository } from '../ports/HomeRepository.js';
 
 const AVERAGE_DAYS = 90;
@@ -40,6 +41,16 @@ export class GetHome {
   async achievements(token: string | undefined, now = new Date()) {
     const data = await this.repository.contributions(hashDeviceToken(token));
     return achievements(data, businessDay(now));
+  }
+
+  async review(token: string | undefined, clientId: string) {
+    const data = await this.repository.review(hashDeviceToken(token), clientId);
+    if (!data) throw new AppError('No existe ese ticket', 404, 'NOT_FOUND');
+    return reviewTicket(data);
+  }
+
+  async usual(token: string | undefined) {
+    return this.repository.usual(hashDeviceToken(token));
   }
 
   /** `day` es hoy para el mes en curso y el día 1 para uno pasado. */
