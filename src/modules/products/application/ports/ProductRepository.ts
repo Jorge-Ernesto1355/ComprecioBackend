@@ -12,9 +12,23 @@ export interface Cursor {
   id: string;
 }
 
+/** Qué se cuenta entre los más escaneados. */
+export interface PopularOnly {
+  /** Solo tickets subidos desde entonces, con la hora del servidor. */
+  scanned?: Date;
+  category?: string;
+  /** Solo los tickets de `city`. */
+  near?: boolean;
+}
+
 export interface ProductRepository {
   /** Los más escaneados por tickets distintos. `since` limita el mejor precio. */
-  popular(since: string, limit: number, city?: string): Promise<ProductSummary[]>;
+  popular(
+    since: string,
+    limit: number,
+    city?: string,
+    only?: PopularOnly,
+  ): Promise<(ProductSummary & { category: string; tickets: number })[]>;
   /** Con todas las palabras; primero los nombres que empiezan igual. */
   search(
     terms: SearchTerms,

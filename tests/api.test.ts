@@ -239,6 +239,41 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     expect((await get('/products/nada/prices')).status).toBe(404);
   });
 
+  it('populares: 60 días desde que se subió, categoría, ciudad y conteo', async () => {
+    const culiacan = { city: 'Culiacán, Sin.' };
+    await post(newToken(), ticket('Ley', [item('LECHE 1L', 30), item('LECHE 1L', 30)], culiacan));
+    await post(newToken(), ticket('Ley', [item('LECHE 1L', 30)]));
+    await post(newToken(), ticket('Ley', [item('LECHUGA', 12)], { city: 'Mazatlán' }));
+    // La fecha impresa no importa: cuenta cuándo se escaneó.
+    await post(newToken(), ticket('Ley', [item('LECHUGA', 12)], { date: addDays(today, -200) }));
+    const viejo = newToken();
+    await post(viejo, ticket('Ley', [item('SANDIA', 20)]));
+    await prisma.ticket.updateMany({
+      where: { items: { some: { name: 'SANDIA' } } },
+      data: { createdAt: new Date(Date.now() - 61 * 86_400_000) },
+    });
+
+    const popular = async (query = '') =>
+      (await get(`/products/popular${query}`)).body.data.map(
+        (p: { name: string; category: string; tickets: number }) => [p.name, p.category, p.tickets],
+      );
+    const leche = ['LECHE 1L', 'lacteos-huevo', 2];
+    const lechuga = ['LECHUGA', 'frutas-verduras', 2];
+    expect(await popular()).toEqual([leche, lechuga]);
+    expect(await popular('?category=frutas-verduras')).toEqual([lechuga]);
+    expect(await popular('?category=bebidas')).toEqual([]);
+    // Sin `near`, la ciudad solo cambia el precio.
+    expect(await popular('?city=Mazatlan')).toEqual([leche, lechuga]);
+    expect(await popular('?near=1&city=culiacan%20sin')).toEqual([
+      ['LECHE 1L', 'lacteos-huevo', 1],
+    ]);
+    expect(await popular('?near=1&city=Mazatlan&category=lacteos-huevo')).toEqual([]);
+    expect((await get('/products/popular?category=nada')).status).toBe(400);
+    for (const query of ['?near=1', '?near=1&city=', '?near=1&city=%3Cx%3E']) {
+      expect((await get(`/products/popular${query}`)).status).toBe(400);
+    }
+  });
+
   it('el mes actual es siempre el actual y los pasados se piden aparte', async () => {
     const me = newToken();
     const old = addDays(monthStart, -40);
