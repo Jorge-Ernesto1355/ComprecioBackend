@@ -43,7 +43,7 @@ Las respuestas van en `{ data }` y los errores en `{ error: { statusCode, code, 
 | `GET /api/v1/usual`                         | Lo comprado en 2 o más tickets, hasta 30 (`x-device-token`)                                  |
 | `GET /api/v1/home`                          | Mes actual, `firstMonth`, `lastMonth`, compras y precios (`x-device-token`)                  |
 | `GET /api/v1/home/month?month=`             | Resumen de un mes `AAAA-MM` no futuro (`x-device-token`)                                     |
-| `GET /api/v1/products/popular`              | Los 5 más escaneados                                                                         |
+| `GET /api/v1/products/popular`              | Los 5 más escaneados en 60 días; `?category=<slug>` y `?near=1&city=` (ver abajo)            |
 | `GET /api/v1/products/search?q=`            | Búsqueda por nombre, también a medias o con una letra mal                                    |
 | `GET /api/v1/products/categories`           | Categorías que tienen productos                                                              |
 | `GET /api/v1/products/categories/:slug`     | Productos de una categoría                                                                   |
@@ -67,6 +67,11 @@ cambia cuentas. Nada se borra: toda acción se puede deshacer. La primera cuenta
 ```sh
 npm run accounts:rol -- tu_usuario ADMIN   # USER, MODERATOR o ADMIN
 ```
+
+`popular` cuenta tickets distintos subidos en los últimos 60 días (hora del servidor, no la del
+ticket). `category=<slug>` deja una categoría (400 si no existe) y `near=1` con `city` cuenta solo
+los de esa ciudad; sin `near`, `city` solo cambia el precio. Cada producto trae `category` y
+`tickets`.
 
 Un precio muy distinto del conocido espera a que lo confirme el doble de personas, en 3 días distintos.
 

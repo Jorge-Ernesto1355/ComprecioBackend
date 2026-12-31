@@ -13,6 +13,7 @@ import {
   categorySchema,
   cityQuerySchema,
   pageQuerySchema,
+  popularQuerySchema,
   productIdSchema,
   searchQuerySchema,
   storeQuerySchema,
@@ -59,8 +60,13 @@ export class ProductsController {
   };
 
   popular = (request: Request, response: Response, next: NextFunction): void => {
+    const query = popularQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return next(new AppError('La categoría no es válida', 400, 'INVALID_QUERY'));
+    }
+    const { category, near } = query.data;
     this.getPopular
-      .execute(new Date(), cityOf(request))
+      .execute(new Date(), cityOf(request), { category, near: near === '1' })
       .then((data) => response.json({ data }))
       .catch(next);
   };

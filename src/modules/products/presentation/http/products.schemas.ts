@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CATEGORY_LABELS } from '../../domain/categories.js';
 
 /** Letras, espacios, punto y coma: «Culiacán, Sin.». */
 export const citySchema = z
@@ -50,5 +51,11 @@ export const basketSchema = z
   .strict();
 
 export const categorySchema = z.object({ slug: z.string().trim().min(1).max(40) });
+
+/** La ciudad se valida aparte: mal escrita se ignora. */
+export const popularQuerySchema = z.object({
+  category: categorySchema.shape.slug.refine((slug) => CATEGORY_LABELS.has(slug)).optional(),
+  near: z.unknown().optional(),
+});
 
 export const productIdSchema = z.object({ id: z.string().trim().min(1).max(40) });
