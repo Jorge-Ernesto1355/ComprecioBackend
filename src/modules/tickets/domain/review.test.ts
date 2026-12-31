@@ -61,7 +61,55 @@ describe('revisión del ticket', () => {
         items: [{ productId: 'a', name: 'ARROZ a', paid: 33, price: 28, date: '2026-10-10' }],
       },
       rises: [],
+      // a: (28 - 33) × 4 = -20; b: (50.5 - 50) = 0.5.
+      average: { difference: -19.5, stores: 2 },
+      elsewhere: [
+        {
+          productId: 'a',
+          name: 'ARROZ a',
+          store: 'Soriana',
+          quantity: 4,
+          paid: 33,
+          price: 28,
+          saving: 20,
+          date: '2026-10-10',
+        },
+        expect.objectContaining({ productId: 'b', store: 'Merza', saving: 4 }),
+      ],
     });
+  });
+
+  it('promedia una vez por tienda y resta lo pagado de más', () => {
+    const prices = [at('a', 'Soriana', 40), at('a', 'Merza', 44), at('b', 'Soriana', 20)];
+    const saved = reviewTicket(data({ lines: [line('a', 30, { quantity: 2 })], prices }));
+    expect(saved.average).toEqual({ difference: 24, stores: 2 });
+    expect(saved.elsewhere).toEqual([]);
+    const more = reviewTicket(data({ lines: [line('b', 25, { quantity: 3 })], prices }));
+    expect(more.average).toEqual({ difference: -15, stores: 1 });
+    const mixed = reviewTicket(data({ lines: [line('a', 30), line('b', 25)], prices }));
+    expect(mixed.average).toEqual({ difference: 7, stores: 2 });
+    // Se redondea al final: tres veces un tercio de centavo es un centavo.
+    const thirds = ['a', 'b', 'c'].flatMap((id) =>
+      [10, 10, 10.01].map((price, i) => at(id, `T${i}`, price)),
+    );
+    const lines = ['a', 'b', 'c'].map((id) => line(id, 10));
+    expect(reviewTicket(data({ lines, prices: thirds })).average?.difference).toBe(0.01);
+  });
+
+  it('dice dónde estaba más barato cada producto, desde $1, sin tope', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const prices = ids.map((id, i) => at(id, `Tienda ${id}`, 30 - (i + 1)));
+    prices.push(at('a', 'Otra', 29.5), at('h', 'Otra', 29.1));
+    const lines = [...ids, 'h'].map((id) => line(id, 30));
+    const { elsewhere } = reviewTicket(data({ lines, prices }));
+    expect(elsewhere.map((one) => [one.productId, one.store, one.saving])).toEqual(
+      [...ids].reverse().map((id) => [id, `Tienda ${id}`, ids.indexOf(id) + 1]),
+    );
+  });
+
+  it('sin precios con qué comparar no hay promedio ni lista', () => {
+    const result = reviewTicket(data({ lines: [line('a', 30)] }));
+    expect(result).toMatchObject({ compared: 0, average: null, elsewhere: [] });
   });
 
   it.each([

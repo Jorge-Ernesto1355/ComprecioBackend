@@ -74,6 +74,20 @@ export function reviewTicket({ day, storeKey, cityKey, online, lines, prices, pa
     }
   >();
   let compared = 0;
+  // Neto contra el promedio: lo que se ganó menos lo que se pagó de más.
+  let difference = 0;
+  const averaged = new Set<string>();
+  const elsewhere: {
+    productId: string;
+    name: string;
+    store: string;
+    /** Todo lo que compró de ese producto: piezas o kilos. */
+    quantity: number;
+    paid: number;
+    price: number;
+    saving: number;
+    date: string;
+  }[] = [];
   for (const product of comparable ? products : []) {
     const days = freshDays(product.name);
     const near = prices.filter(
@@ -86,7 +100,26 @@ export function reviewTicket({ day, storeKey, cityKey, online, lines, prices, pa
         one.date >= addDays(day, -days) &&
         one.date <= addDays(day, days),
     );
-    if (near.length) compared += 1;
+    if (!near.length) continue;
+    compared += 1;
+    // `latestPrices` ya trae un solo precio por tienda en la ciudad.
+    const average = near.reduce((sum, one) => sum + one.price, 0) / near.length;
+    difference += (average - product.price) * product.quantity;
+    for (const one of near) averaged.add(one.storeKey);
+    const [low] = near.toSorted((a, b) => a.price - b.price || a.store.localeCompare(b.store));
+    const saving = money((product.price - low!.price) * product.quantity);
+    if (saving >= 1) {
+      elsewhere.push({
+        productId: product.productId,
+        name: product.name,
+        store: low!.store,
+        quantity: Math.round(product.quantity * 1000) / 1000,
+        paid: product.price,
+        price: low!.price,
+        saving,
+        date: low!.date,
+      });
+    }
     for (const one of near) {
       if (one.price >= product.price) continue;
       const found = stores.get(one.storeKey) ?? { store: one.store, items: [], saving: 0 };
@@ -132,5 +165,7 @@ export function reviewTicket({ day, storeKey, cityKey, online, lines, prices, pa
     compared,
     cheaper: best && money(best.saving) >= 1 ? { ...best, saving: money(best.saving) } : null,
     rises,
+    average: compared ? { difference: money(difference), stores: averaged.size } : null,
+    elsewhere: elsewhere.sort((a, b) => b.saving - a.saving || a.name.localeCompare(b.name)),
   };
 }
