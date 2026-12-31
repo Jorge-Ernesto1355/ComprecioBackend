@@ -70,6 +70,26 @@ export class TicketsController {
       .catch(next);
   };
 
+  review = (request: Request, response: Response, next: NextFunction): void => {
+    response.setHeader('Cache-Control', 'no-store');
+    const clientId = clientIdSchema.safeParse(request.params.clientId);
+    if (!clientId.success) {
+      return next(new AppError('El ticket no es válido', 400, 'INVALID_TICKET'));
+    }
+    this.getHome
+      .review(request.get('x-device-token'), clientId.data)
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
+  usual = (request: Request, response: Response, next: NextFunction): void => {
+    response.setHeader('Cache-Control', 'no-store');
+    this.getHome
+      .usual(request.get('x-device-token'))
+      .then((data) => response.json({ data }))
+      .catch(next);
+  };
+
   achievements = (request: Request, response: Response, next: NextFunction): void => {
     response.setHeader('Cache-Control', 'no-store');
     this.getHome

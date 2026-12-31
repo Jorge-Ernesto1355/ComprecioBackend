@@ -23,7 +23,7 @@ export interface BasketPrice {
 }
 
 /** Se paga solo si se cumple algo que esta lista no garantiza. */
-const CONDITIONAL = new Set(['socio', 'mayoreo', '2x1', '3x2', '4x3', 'segundo', 'combo']);
+export const CONDITIONAL = new Set(['socio', 'mayoreo', '2x1', '3x2', '4x3', 'segundo', 'combo']);
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
