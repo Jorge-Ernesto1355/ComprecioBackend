@@ -65,8 +65,13 @@ export class ProductsController {
       return next(new AppError('La categoría no es válida', 400, 'INVALID_QUERY'));
     }
     const { category, near } = query.data;
+    const city = cityOf(request);
+    // Sin ciudad contaría los de todas partes como si fueran de la suya.
+    if (near === '1' && !city) {
+      return next(new AppError('Falta la ciudad', 400, 'INVALID_QUERY'));
+    }
     this.getPopular
-      .execute(new Date(), cityOf(request), { category, near: near === '1' })
+      .execute(new Date(), city, { category, near: near === '1' })
       .then((data) => response.json({ data }))
       .catch(next);
   };

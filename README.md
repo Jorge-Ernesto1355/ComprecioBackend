@@ -70,7 +70,7 @@ npm run accounts:rol -- tu_usuario ADMIN   # USER, MODERATOR o ADMIN
 
 `popular` cuenta tickets distintos subidos en los últimos 60 días (hora del servidor, no la del
 ticket). `category=<slug>` deja una categoría (400 si no existe) y `near=1` con `city` cuenta solo
-los de esa ciudad; sin `near`, `city` solo cambia el precio. Cada producto trae `category` y
+los de esa ciudad (400 sin una ciudad válida); sin `near`, `city` solo cambia el precio. Cada producto trae `category` y
 `tickets`.
 
 Un precio muy distinto del conocido espera a que lo confirme el doble de personas, en 3 días distintos.

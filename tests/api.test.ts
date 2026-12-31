@@ -269,6 +269,9 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
     ]);
     expect(await popular('?near=1&city=Mazatlan&category=lacteos-huevo')).toEqual([]);
     expect((await get('/products/popular?category=nada')).status).toBe(400);
+    for (const query of ['?near=1', '?near=1&city=', '?near=1&city=%3Cx%3E']) {
+      expect((await get(`/products/popular${query}`)).status).toBe(400);
+    }
   });
 
   it('el mes actual es siempre el actual y los pasados se piden aparte', async () => {
