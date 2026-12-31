@@ -81,6 +81,8 @@ export function reviewTicket({ day, storeKey, cityKey, online, lines, prices, pa
     productId: string;
     name: string;
     store: string;
+    /** Todo lo que compró de ese producto: piezas o kilos. */
+    quantity: number;
     paid: number;
     price: number;
     saving: number;
@@ -111,6 +113,7 @@ export function reviewTicket({ day, storeKey, cityKey, online, lines, prices, pa
         productId: product.productId,
         name: product.name,
         store: low!.store,
+        quantity: Math.round(product.quantity * 1000) / 1000,
         paid: product.price,
         price: low!.price,
         saving,

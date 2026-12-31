@@ -68,6 +68,7 @@ describe('revisión del ticket', () => {
           productId: 'a',
           name: 'ARROZ a',
           store: 'Soriana',
+          quantity: 4,
           paid: 33,
           price: 28,
           saving: 20,
