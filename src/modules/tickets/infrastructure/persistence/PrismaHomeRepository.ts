@@ -1,13 +1,14 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { freshSince } from '@/modules/products/domain/freshness.js';
 import { storeLabel } from '@/modules/products/domain/normalize.js';
+import { RECENT_DAYS } from '@/modules/products/domain/product.js';
 import {
   comparable,
   credible,
   latestPrices,
   medians,
 } from '@/modules/products/infrastructure/persistence/latestPrices.js';
-import { TIMEZONE } from '@/shared/time/business-day.js';
+import { addDays, TIMEZONE } from '@/shared/time/business-day.js';
 import type { HomeQuery, HomeRepository } from '../../application/ports/HomeRepository.js';
 import type { Contributions } from '../../domain/achievements.js';
 import type { MonthData, Purchase, StoreOffer } from '../../domain/home.js';
@@ -162,7 +163,8 @@ export class PrismaHomeRepository implements HomeRepository {
     const ids = [...new Set(lines.map((line) => line.productId))];
     if (!ids.length) return { ...where, lines, prices: [], past: [] };
     const [prices, past] = await Promise.all([
-      latestPrices(this.prisma, ids),
+      // Nada más viejo que la vigencia más larga se compara.
+      latestPrices(this.prisma, ids, addDays(where.day, -RECENT_DAYS)),
       this.prisma.$queryRaw<PastLine[]>`
         SELECT i."productId", i."ticketId", i.quantity::float8 AS quantity,
           i."unitPrice"::float8 AS price, ${offer} AS offer, t.day::text AS date,
@@ -171,7 +173,7 @@ export class PrismaHomeRepository implements HomeRepository {
         JOIN "Ticket" t ON t.id = i."ticketId"
         JOIN "Device" d ON d.id = t."deviceId"
         WHERE ${mine(tokenHash)} AND i."productId" IN (${Prisma.join(ids)}) AND ${usable}
-          AND t.day < ${where.day}::date
+          AND t.day < ${where.day}::date AND t.day >= ${addDays(where.day, -365)}::date
         ORDER BY t.day DESC, t."savedAt" DESC, i.id`,
     ]);
     return { ...where, lines, prices, past };
