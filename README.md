@@ -39,7 +39,7 @@ Las respuestas van en `{ data }` y los errores en `{ error: { statusCode, code, 
 | `GET /api/v1/tickets`                       | Los tickets de ese teléfono, para recuperarlos (`x-device-token`)                       |
 | `POST /api/v1/tickets/check`                | Renglones con el precio cambiado de lugar; no guarda nada (`x-device-token`)            |
 | `DELETE /api/v1/tickets/:id`                | Borra un ticket propio por `clientId`; repetirlo no falla (`x-device-token`)            |
-| `GET /api/v1/tickets/:id/review`            | Qué estaba más barato en otra tienda y qué subió (`x-device-token`)                     |
+| `GET /api/v1/tickets/:id/review`            | Ahorro contra el promedio de la ciudad, qué estaba más barato y qué subió (con token)   |
 | `GET /api/v1/usual`                         | Lo comprado en 2 o más tickets, hasta 30 (`x-device-token`)                             |
 | `GET /api/v1/home`                          | Mes actual, `firstMonth`, `lastMonth`, compras y precios (`x-device-token`)             |
 | `GET /api/v1/home/month?month=`             | Resumen de un mes `AAAA-MM` no futuro (`x-device-token`)                                |

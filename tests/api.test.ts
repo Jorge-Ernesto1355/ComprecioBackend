@@ -1276,6 +1276,11 @@ describe.skipIf(!available)('API contra PostgreSQL', () => {
         items: [expect.objectContaining({ name: 'ARROZ SOS 900G', paid: 30, price: 20 })],
       },
       rises: [expect.objectContaining({ amount: 6, since: addDays(today, -10) })],
+      // Arroz 20 - 30 y leche 40 - 30.
+      average: { difference: 0, stores: 1 },
+      elsewhere: [
+        expect.objectContaining({ name: 'ARROZ SOS 900G', store: 'Soriana', saving: 10 }),
+      ],
     });
     expect((await get(`/tickets/${now.clientId}/review`, newToken())).status).toBe(404);
     expect((await get('/tickets/a.b/review', me)).status).toBe(400);
